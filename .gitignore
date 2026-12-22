@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+src/.output/
+src/.tanstack/
+src/data/
+src/*.db
+src/*.db-wal
+src/*.db-shm
