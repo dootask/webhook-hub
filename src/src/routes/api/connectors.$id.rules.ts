@@ -9,6 +9,7 @@ import {
   tokenFrom,
 } from '#/lib/auth'
 import { ensureBot, inviteBotToGroup } from '#/lib/dootask-server'
+import { validateOutboundUrl } from '#/lib/outbound'
 import { canAccessConnector, getConnectorById } from '#/lib/repo/connectors'
 import { createRule, listRulesByConnector } from '#/lib/repo/rules'
 import type { RuleAction } from '#/lib/types'
@@ -30,6 +31,12 @@ const ruleSchema = z.object({
       .default([]),
   }),
   actions: z.array(z.any()).min(1, '请至少配置一个执行动作'),
+  dedupWindowSec: z.number().int().min(0).max(86400).optional(),
+  dedupKeyTemplate: z.string().max(200).optional(),
+  quietHoursEnabled: z.boolean().optional(),
+  quietHoursStart: z.string().regex(/^\d{1,2}:\d{2}$/).optional(),
+  quietHoursEnd: z.string().regex(/^\d{1,2}:\d{2}$/).optional(),
+  quietBypassCritical: z.boolean().optional(),
 })
 
 export const Route = createFileRoute('/api/connectors/$id/rules')({
@@ -75,6 +82,14 @@ export const Route = createFileRoute('/api/connectors/$id/rules')({
         }
 
         const actions = parsed.data.actions as Array<RuleAction>
+        for (const act of actions) {
+          if (act.type === 'outbound_webhook' && act.enabled) {
+            const check = validateOutboundUrl(act.url ?? '')
+            if (!check.valid) {
+              return badRequest(check.reason || '出站 Webhook URL 无效', 'VALIDATION_ERROR')
+            }
+          }
+        }
         const created = createRule({
           connectorId: conn.id,
           name: parsed.data.name,
@@ -82,6 +97,12 @@ export const Route = createFileRoute('/api/connectors/$id/rules')({
           priority: parsed.data.priority,
           conditions: parsed.data.conditions,
           actions,
+          dedupWindowSec: parsed.data.dedupWindowSec,
+          dedupKeyTemplate: parsed.data.dedupKeyTemplate,
+          quietHoursEnabled: parsed.data.quietHoursEnabled,
+          quietHoursStart: parsed.data.quietHoursStart,
+          quietHoursEnd: parsed.data.quietHoursEnd,
+          quietBypassCritical: parsed.data.quietBypassCritical,
         })
 
         // 保存规则时自动初始化机器人并尝试把机器人拉入目标群

@@ -11,14 +11,30 @@ import type {
   ConditionOperator,
   ConnectorDto,
   DooTaskDialogLite,
-  DooTaskProjectLite,
   DooTaskMessageAction,
+  DooTaskProjectLite,
   DooTaskTaskAction,
   FieldCondition,
+  OutboundWebhookAction,
+  OutboundWebhookHeader,
   RoutingRuleRecord,
   RuleAction,
   UserLite,
 } from '#/lib/types'
+
+const DEDUP_PRESETS = ['0', '60', '300', '900', '1800'] as const
+
+const OUTBOUND_SAMPLE_JSON = `{
+  "connector": "{{connector}}",
+  "event": "{{event}}",
+  "title": "{{title}}",
+  "severity": "{{severity}}",
+  "repo": "{{repo}}",
+  "actor": "{{actor}}",
+  "summary": "{{summary}}",
+  "url": "{{url}}",
+  "timestamp": "{{timestamp}}"
+}`
 
 export function RuleEditorDrawer({
   open,
@@ -43,6 +59,15 @@ export function RuleEditorDrawer({
   const [eventsText, setEventsText] = useState('')
   const [conditions, setConditions] = useState<Array<FieldCondition>>([])
 
+  // 防风暴与静默窗口
+  const [dedupPreset, setDedupPreset] = useState<string>('0')
+  const [dedupCustomSec, setDedupCustomSec] = useState<number>(600)
+  const [dedupKeyTemplate, setDedupKeyTemplate] = useState('{{event}}:{{title}}')
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(false)
+  const [quietHoursStart, setQuietHoursStart] = useState('23:00')
+  const [quietHoursEnd, setQuietHoursEnd] = useState('08:00')
+  const [quietBypassCritical, setQuietBypassCritical] = useState(true)
+
   // Action A: DooTask Bot Message
   const [msgEnabled, setMsgEnabled] = useState(true)
   const [targetType, setTargetType] = useState<'user' | 'group'>('group')
@@ -57,12 +82,25 @@ export function RuleEditorDrawer({
   const [taskTitle, setTaskTitle] = useState('')
   const [taskContent, setTaskContent] = useState('')
 
+  // Action C: Outbound HTTP Webhook
+  const [outboundEnabled, setOutboundEnabled] = useState(false)
+  const [outboundUrl, setOutboundUrl] = useState('')
+  const [outboundUrlError, setOutboundUrlError] = useState('')
+  const [outboundMethod, setOutboundMethod] = useState<'POST' | 'PUT'>('POST')
+  const [outboundHeaders, setOutboundHeaders] = useState<
+    Array<OutboundWebhookHeader>
+  >([])
+  const [outboundBodyTemplate, setOutboundBodyTemplate] = useState('')
+  const [outboundTimeoutMs, setOutboundTimeoutMs] = useState(5000)
+  const [outboundMaxRetries, setOutboundMaxRetries] = useState(2)
+
   const [groups, setGroups] = useState<Array<DooTaskDialogLite>>([])
   const [projects, setProjects] = useState<Array<DooTaskProjectLite>>([])
   const [localUsers, setLocalUsers] = useState<Record<number, UserLite>>({})
   const [saving, setSaving] = useState(false)
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
+  const outboundUrlRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (!open || !connector) return
@@ -75,13 +113,28 @@ export function RuleEditorDrawer({
       setEventsText((rule.conditions.eventTypes ?? []).join(', '))
       setConditions(rule.conditions.fieldConditions ?? [])
 
+      const sec = Number(rule.dedupWindowSec) || 0
+      if ((DEDUP_PRESETS as ReadonlyArray<string>).includes(String(sec))) {
+        setDedupPreset(String(sec))
+      } else {
+        setDedupPreset('custom')
+        setDedupCustomSec(sec)
+      }
+      setDedupKeyTemplate(rule.dedupKeyTemplate || '{{event}}:{{title}}')
+      setQuietHoursEnabled(Boolean(rule.quietHoursEnabled))
+      setQuietHoursStart(rule.quietHoursStart || '23:00')
+      setQuietHoursEnd(rule.quietHoursEnd || '08:00')
+      setQuietBypassCritical(rule.quietBypassCritical !== false)
+
       const msgAct = rule.actions.find(
         (a): a is DooTaskMessageAction => a.type === 'dootask_message',
       )
       setMsgEnabled(Boolean(msgAct?.enabled))
       setTargetType(msgAct?.targetType ?? 'group')
       setTargetUserIds(msgAct?.targetUserIds ?? [])
-      setTargetDialogId(msgAct?.targetDialogId ? String(msgAct.targetDialogId) : '')
+      setTargetDialogId(
+        msgAct?.targetDialogId ? String(msgAct.targetDialogId) : '',
+      )
       setMsgTitle(msgAct?.titleTemplate || tpl.defaultTitleTemplate)
       setMsgBody(msgAct?.bodyTemplate || tpl.defaultBodyTemplate)
 
@@ -95,26 +148,56 @@ export function RuleEditorDrawer({
         taskAct?.contentTemplate ||
           '来源：{{repo}} ({{event}})\n操作人：{{actor}}\n摘要：{{summary}}\n链接：{{url}}',
       )
+
+      const outAct = rule.actions.find(
+        (a): a is OutboundWebhookAction => a.type === 'outbound_webhook',
+      )
+      setOutboundEnabled(Boolean(outAct?.enabled))
+      setOutboundUrl(outAct?.url ?? '')
+      setOutboundMethod(outAct?.method === 'PUT' ? 'PUT' : 'POST')
+      setOutboundHeaders(outAct?.headers ?? [])
+      setOutboundBodyTemplate(outAct?.bodyTemplate ?? '')
+      setOutboundTimeoutMs(outAct?.timeoutMs ?? 5000)
+      setOutboundMaxRetries(outAct?.maxRetries ?? 2)
     } else {
       setName('')
       setPriority(10)
       setEnabled(true)
       setEventsText('')
       setConditions([])
+
+      setDedupPreset('0')
+      setDedupCustomSec(600)
+      setDedupKeyTemplate('{{event}}:{{title}}')
+      setQuietHoursEnabled(false)
+      setQuietHoursStart('23:00')
+      setQuietHoursEnd('08:00')
+      setQuietBypassCritical(true)
+
       setMsgEnabled(true)
       setTargetType('group')
       setTargetUserIds([])
       setTargetDialogId('')
       setMsgTitle(tpl.defaultTitleTemplate)
       setMsgBody(tpl.defaultBodyTemplate)
+
       setTaskEnabled(false)
       setProjectId('')
       setTaskTitle(`[${tpl.shortName}] {{title}}`)
       setTaskContent(
         '来源：{{repo}} ({{event}})\n操作人：{{actor}}\n摘要：{{summary}}\n链接：{{url}}',
       )
+
+      setOutboundEnabled(false)
+      setOutboundUrl('')
+      setOutboundMethod('POST')
+      setOutboundHeaders([])
+      setOutboundBodyTemplate('')
+      setOutboundTimeoutMs(5000)
+      setOutboundMaxRetries(2)
     }
     setNameError('')
+    setOutboundUrlError('')
 
     void Promise.all([
       apiRequest<{ items: Array<DooTaskDialogLite> }>('/dialogs').catch(() => ({
@@ -163,17 +246,37 @@ export function RuleEditorDrawer({
     setConditions((prev) => prev.filter((_, i) => i !== idx))
   }
 
+  function addOutboundHeader() {
+    setOutboundHeaders((prev) => [...prev, { key: '', value: '' }])
+  }
+
+  function updateOutboundHeader(
+    idx: number,
+    patch: Partial<OutboundWebhookHeader>,
+  ) {
+    setOutboundHeaders((prev) =>
+      prev.map((h, i) => (i === idx ? { ...h, ...patch } : h)),
+    )
+  }
+
+  function removeOutboundHeader(idx: number) {
+    setOutboundHeaders((prev) => prev.filter((_, i) => i !== idx))
+  }
+
   async function handleSave() {
     if (!connector) return
     if (!name.trim()) {
       setNameError(locale === 'zh' ? '请输入规则名称' : 'Rule name is required')
-      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      nameInputRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
       if (window.matchMedia('(pointer: fine)').matches) {
         nameInputRef.current?.focus()
       }
       return
     }
-    if (!msgEnabled && !taskEnabled) {
+    if (!msgEnabled && !taskEnabled && !outboundEnabled) {
       await showToast(
         'warning',
         locale === 'zh'
@@ -182,10 +285,27 @@ export function RuleEditorDrawer({
       )
       return
     }
+    if (outboundEnabled && !/^https?:\/\//i.test(outboundUrl.trim())) {
+      setOutboundUrlError(
+        locale === 'zh'
+          ? '请输入有效的 http:// 或 https:// 地址'
+          : 'Enter a valid http:// or https:// URL',
+      )
+      outboundUrlRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
+      if (window.matchMedia('(pointer: fine)').matches) {
+        outboundUrlRef.current?.focus()
+      }
+      return
+    }
 
     const actions: Array<RuleAction> = []
     if (msgEnabled) {
-      const dlgIdNum = targetDialogId ? Number.parseInt(targetDialogId, 10) : null
+      const dlgIdNum = targetDialogId
+        ? Number.parseInt(targetDialogId, 10)
+        : null
       const matchedGroup = groups.find((g) => g.id === dlgIdNum)
       actions.push({
         type: 'dootask_message',
@@ -193,7 +313,8 @@ export function RuleEditorDrawer({
         targetType,
         targetUserIds,
         targetDialogId: targetType === 'group' ? dlgIdNum : null,
-        targetDialogName: targetType === 'group' ? matchedGroup?.name : undefined,
+        targetDialogName:
+          targetType === 'group' ? matchedGroup?.name : undefined,
         titleTemplate: msgTitle,
         bodyTemplate: msgBody,
       })
@@ -210,11 +331,28 @@ export function RuleEditorDrawer({
         contentTemplate: taskContent,
       })
     }
+    if (outboundEnabled) {
+      actions.push({
+        type: 'outbound_webhook',
+        enabled: true,
+        url: outboundUrl.trim(),
+        method: outboundMethod,
+        headers: outboundHeaders.filter((h) => h.key.trim()),
+        bodyTemplate: outboundBodyTemplate,
+        timeoutMs: Math.max(1000, Math.min(15000, Number(outboundTimeoutMs) || 5000)),
+        maxRetries: Math.max(0, Math.min(3, Math.round(Number(outboundMaxRetries) || 0))),
+      })
+    }
 
     const eventTypes = eventsText
       .split(/[,，\s]+/)
       .map((s) => s.trim())
       .filter(Boolean)
+
+    const dedupWindowSec =
+      dedupPreset === 'custom'
+        ? Math.max(1, Math.min(86400, Math.round(Number(dedupCustomSec) || 60)))
+        : Number.parseInt(dedupPreset, 10) || 0
 
     const payload = {
       name: name.trim(),
@@ -225,6 +363,12 @@ export function RuleEditorDrawer({
         fieldConditions: conditions.filter((c) => c.path.trim()),
       },
       actions,
+      dedupWindowSec,
+      dedupKeyTemplate: dedupKeyTemplate.trim() || '{{event}}:{{title}}',
+      quietHoursEnabled,
+      quietHoursStart: quietHoursStart.trim() || '23:00',
+      quietHoursEnd: quietHoursEnd.trim() || '08:00',
+      quietBypassCritical,
     }
 
     setSaving(true)
@@ -245,9 +389,15 @@ export function RuleEditorDrawer({
 
       const notice = res.groupJoinNotices?.find((n) => !n.ok)
       if (notice) {
-        await showToast('warning', `规则已保存，但自动拉群提示：${notice.message}`)
+        await showToast(
+          'warning',
+          `规则已保存，但自动拉群提示：${notice.message}`,
+        )
       } else {
-        await showToast('success', locale === 'zh' ? '路由规则已保存' : 'Rule saved')
+        await showToast(
+          'success',
+          locale === 'zh' ? '路由规则已保存' : 'Rule saved',
+        )
       }
       onSaved()
       onClose()
@@ -263,6 +413,15 @@ export function RuleEditorDrawer({
     { value: 'not_equals', label: 'not_equals (!=)' },
     { value: 'contains', label: 'contains' },
     { value: 'regex', label: 'regex' },
+  ]
+
+  const dedupOptions = [
+    { value: '0', label: t('dedupOff') },
+    { value: '60', label: t('dedup1m') },
+    { value: '300', label: t('dedup5m') },
+    { value: '900', label: t('dedup15m') },
+    { value: '1800', label: t('dedup30m') },
+    { value: 'custom', label: t('dedupCustom') },
   ]
 
   const groupOptions = [
@@ -297,7 +456,7 @@ export function RuleEditorDrawer({
             ? '新建路由规则'
             : 'New Routing Rule'
       }
-      widthClass="md:w-[620px]"
+      widthClass="md:w-[640px]"
       footer={
         <div className="flex items-center justify-end gap-2">
           <button
@@ -454,6 +613,117 @@ export function RuleEditorDrawer({
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* 防风暴与静默窗口 */}
+        <div className="space-y-3 rounded-2xl bg-block p-4">
+          <div className="text-sm font-semibold text-foreground">
+            {t('stormGuardTitle')}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-text-2">
+                {t('dedupWindowLabel')}
+              </label>
+              <AppSelect
+                value={dedupPreset}
+                onValueChange={setDedupPreset}
+                options={dedupOptions}
+              />
+            </div>
+
+            {dedupPreset === 'custom' && (
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-text-2">
+                  {t('dedupCustom')}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={86400}
+                  value={dedupCustomSec}
+                  onChange={(e) =>
+                    setDedupCustomSec(
+                      Math.max(1, Math.min(86400, Number(e.target.value) || 60)),
+                    )
+                  }
+                  className="wh-input"
+                />
+              </div>
+            )}
+          </div>
+
+          {dedupPreset !== '0' && (
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-text-2">
+                {t('dedupKeyLabel')}
+              </label>
+              <input
+                type="text"
+                value={dedupKeyTemplate}
+                onChange={(e) => setDedupKeyTemplate(e.target.value)}
+                placeholder="{{event}}:{{title}}"
+                className="wh-input font-mono text-xs"
+              />
+            </div>
+          )}
+
+          <div className="space-y-3 border-t border-separator pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-text-2">
+                {t('quietHoursLabel')}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={quietHoursEnabled}
+                onClick={() => setQuietHoursEnabled((v) => !v)}
+                className="wh-switch"
+              />
+            </div>
+
+            {quietHoursEnabled && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-xs text-text-3">
+                      {t('quietStartLabel')}
+                    </label>
+                    <input
+                      type="time"
+                      value={quietHoursStart}
+                      onChange={(e) => setQuietHoursStart(e.target.value)}
+                      className="wh-input"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs text-text-3">
+                      {t('quietEndLabel')}
+                    </label>
+                    <input
+                      type="time"
+                      value={quietHoursEnd}
+                      onChange={(e) => setQuietHoursEnd(e.target.value)}
+                      className="wh-input"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-text-2">
+                  <span className="inline-flex h-5 items-center">
+                    <input
+                      type="checkbox"
+                      checked={quietBypassCritical}
+                      onChange={(e) => setQuietBypassCritical(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--brand)]"
+                    />
+                  </span>
+                  <span className="leading-5">{t('quietBypassLabel')}</span>
+                </label>
+              </div>
+            )}
           </div>
         </div>
 
@@ -628,6 +898,174 @@ export function RuleEditorDrawer({
                   value={taskContent}
                   onChange={(e) => setTaskContent(e.target.value)}
                   rows={3}
+                  className="wh-textarea font-mono text-xs"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 动作 C：出站 HTTP Webhook 转发 */}
+        <div className="space-y-3 rounded-2xl bg-block p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-foreground">
+              {t('actionOutbound')}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={outboundEnabled}
+              onClick={() => setOutboundEnabled((v) => !v)}
+              className="wh-switch"
+            />
+          </div>
+
+          {outboundEnabled && (
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-4">
+                <div className="space-y-1 md:col-span-1">
+                  <label className="block text-xs font-medium text-text-2">
+                    {t('outboundMethodLabel')}
+                  </label>
+                  <AppSelect
+                    value={outboundMethod}
+                    onValueChange={(v) =>
+                      setOutboundMethod(v === 'PUT' ? 'PUT' : 'POST')
+                    }
+                    options={[
+                      { value: 'POST', label: 'POST' },
+                      { value: 'PUT', label: 'PUT' },
+                    ]}
+                  />
+                </div>
+                <div className="space-y-1 md:col-span-3">
+                  <label className="block text-xs font-medium text-text-2">
+                    {t('outboundUrlLabel')} *
+                  </label>
+                  <input
+                    ref={outboundUrlRef}
+                    type="url"
+                    value={outboundUrl}
+                    onChange={(e) => {
+                      setOutboundUrl(e.target.value)
+                      if (outboundUrlError) setOutboundUrlError('')
+                    }}
+                    placeholder="https://hooks.example.com/notify"
+                    className="wh-input font-mono text-xs"
+                  />
+                  {outboundUrlError && (
+                    <p className="text-xs text-danger-text">
+                      {outboundUrlError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-text-2">
+                    {t('outboundTimeoutLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    max={15000}
+                    step={500}
+                    value={outboundTimeoutMs}
+                    onChange={(e) =>
+                      setOutboundTimeoutMs(Number(e.target.value) || 5000)
+                    }
+                    className="wh-input"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-text-2">
+                    {t('outboundRetriesLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={3}
+                    value={outboundMaxRetries}
+                    onChange={(e) =>
+                      setOutboundMaxRetries(
+                        Math.max(0, Math.min(3, Number(e.target.value) || 0)),
+                      )
+                    }
+                    className="wh-input"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-text-2">
+                    {t('outboundHeadersLabel')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addOutboundHeader}
+                    className="wh-btn wh-btn-secondary text-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{t('addHeader')}</span>
+                  </button>
+                </div>
+                {outboundHeaders.map((h, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 gap-2 rounded-xl bg-fill-subtle p-2 md:grid-cols-12"
+                  >
+                    <input
+                      type="text"
+                      value={h.key}
+                      onChange={(e) =>
+                        updateOutboundHeader(idx, { key: e.target.value })
+                      }
+                      placeholder="Authorization / X-Token"
+                      className="wh-input font-mono text-xs md:col-span-5"
+                    />
+                    <input
+                      type="text"
+                      value={h.value}
+                      onChange={(e) =>
+                        updateOutboundHeader(idx, { value: e.target.value })
+                      }
+                      placeholder="Bearer xxx"
+                      className="wh-input font-mono text-xs md:col-span-6"
+                    />
+                    <div className="flex justify-end md:col-span-1">
+                      <button
+                        type="button"
+                        onClick={() => removeOutboundHeader(idx)}
+                        className="wh-btn wh-btn-danger wh-btn-icon"
+                        aria-label="Remove header"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-text-2">
+                    {t('outboundBodyLabel')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setOutboundBodyTemplate(OUTBOUND_SAMPLE_JSON)}
+                    className="text-xs font-medium text-primary-text hover:underline"
+                  >
+                    {t('fillOutboundSample')}
+                  </button>
+                </div>
+                <textarea
+                  value={outboundBodyTemplate}
+                  onChange={(e) => setOutboundBodyTemplate(e.target.value)}
+                  rows={5}
+                  placeholder={OUTBOUND_SAMPLE_JSON}
                   className="wh-textarea font-mono text-xs"
                 />
               </div>

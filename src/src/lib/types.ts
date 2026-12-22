@@ -12,6 +12,8 @@ export type DeliveryStatus =
   | 'failed'
   | 'skipped'
   | 'rejected'
+  | 'aggregated'
+  | 'suppressed'
 
 export type ConditionOperator = 'equals' | 'not_equals' | 'contains' | 'regex'
 
@@ -46,7 +48,26 @@ export interface DooTaskTaskAction {
   contentTemplate: string
 }
 
-export type RuleAction = DooTaskMessageAction | DooTaskTaskAction
+export interface OutboundWebhookHeader {
+  key: string
+  value: string
+}
+
+export interface OutboundWebhookAction {
+  type: 'outbound_webhook'
+  enabled: boolean
+  url: string
+  method: 'POST' | 'PUT'
+  headers: Array<OutboundWebhookHeader>
+  bodyTemplate: string
+  timeoutMs: number
+  maxRetries: number
+}
+
+export type RuleAction =
+  | DooTaskMessageAction
+  | DooTaskTaskAction
+  | OutboundWebhookAction
 
 export interface GenericFieldMapping {
   eventPath?: string
@@ -107,6 +128,12 @@ export interface RoutingRuleRecord {
   priority: number
   conditions: RuleConditions
   actions: Array<RuleAction>
+  dedupWindowSec: number
+  dedupKeyTemplate: string
+  quietHoursEnabled: boolean
+  quietHoursStart: string
+  quietHoursEnd: string
+  quietBypassCritical: boolean
   createdAt: string
   updatedAt: string
 }
@@ -130,7 +157,12 @@ export interface NormalizedEvent {
 export interface ActionExecutionResult {
   ruleId: string
   ruleName: string
-  actionType: 'dootask_message' | 'dootask_task'
+  actionType:
+    | 'dootask_message'
+    | 'dootask_task'
+    | 'outbound_webhook'
+    | 'suppression'
+    | 'dedup'
   targetLabel: string
   ok: boolean
   message: string

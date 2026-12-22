@@ -73,6 +73,8 @@ export function DeliveriesTab({
     { value: 'failed', label: t('statusFailed') },
     { value: 'skipped', label: t('statusSkipped') },
     { value: 'rejected', label: t('statusRejected') },
+    { value: 'aggregated', label: t('statusAggregated') },
+    { value: 'suppressed', label: t('statusSuppressed') },
   ]
 
   async function handleExportCsv() {

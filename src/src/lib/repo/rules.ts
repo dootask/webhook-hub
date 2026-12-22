@@ -14,6 +14,12 @@ interface RuleRow {
   priority: number
   conditions_json: string
   actions_json: string
+  dedup_window_sec: number
+  dedup_key_template: string
+  quiet_hours_enabled: number
+  quiet_hours_start: string
+  quiet_hours_end: string
+  quiet_bypass_critical: number
   created_at: string
   updated_at: string
 }
@@ -39,6 +45,13 @@ function rowToRecord(row: RuleRow): RoutingRuleRecord {
       fieldConditions: [],
     }),
     actions: parseJson<Array<RuleAction>>(row.actions_json, []),
+    dedupWindowSec: Number(row.dedup_window_sec) || 0,
+    dedupKeyTemplate: row.dedup_key_template || '{{event}}:{{title}}',
+    quietHoursEnabled: row.quiet_hours_enabled === 1,
+    quietHoursStart: row.quiet_hours_start || '23:00',
+    quietHoursEnd: row.quiet_hours_end || '08:00',
+    quietBypassCritical:
+      row.quiet_bypass_critical === undefined ? true : row.quiet_bypass_critical === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -73,6 +86,12 @@ export function createRule(input: {
   priority?: number
   conditions: RuleConditions
   actions: Array<RuleAction>
+  dedupWindowSec?: number
+  dedupKeyTemplate?: string
+  quietHoursEnabled?: boolean
+  quietHoursStart?: string
+  quietHoursEnd?: string
+  quietBypassCritical?: boolean
 }): RoutingRuleRecord {
   const db = getDb()
   const id = `rule_${crypto.randomBytes(6).toString('hex')}`
@@ -81,8 +100,10 @@ export function createRule(input: {
   db.prepare(
     `INSERT INTO routing_rules (
       id, connector_id, name, enabled, priority, conditions_json, actions_json,
+      dedup_window_sec, dedup_key_template, quiet_hours_enabled,
+      quiet_hours_start, quiet_hours_end, quiet_bypass_critical,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.connectorId,
@@ -91,6 +112,12 @@ export function createRule(input: {
     Number.isFinite(input.priority) ? Number(input.priority) : 10,
     JSON.stringify(input.conditions),
     JSON.stringify(input.actions),
+    Math.max(0, Math.round(Number(input.dedupWindowSec) || 0)),
+    (input.dedupKeyTemplate ?? '{{event}}:{{title}}').trim() || '{{event}}:{{title}}',
+    input.quietHoursEnabled ? 1 : 0,
+    (input.quietHoursStart ?? '23:00').trim() || '23:00',
+    (input.quietHoursEnd ?? '08:00').trim() || '08:00',
+    input.quietBypassCritical === false ? 0 : 1,
     now,
     now,
   )
@@ -106,6 +133,12 @@ export function updateRule(
     priority?: number
     conditions?: RuleConditions
     actions?: Array<RuleAction>
+    dedupWindowSec?: number
+    dedupKeyTemplate?: string
+    quietHoursEnabled?: boolean
+    quietHoursStart?: string
+    quietHoursEnd?: string
+    quietBypassCritical?: boolean
   },
 ): RoutingRuleRecord | null {
   const existing = getRuleById(id)
@@ -120,6 +153,12 @@ export function updateRule(
       priority = ?,
       conditions_json = ?,
       actions_json = ?,
+      dedup_window_sec = ?,
+      dedup_key_template = ?,
+      quiet_hours_enabled = ?,
+      quiet_hours_start = ?,
+      quiet_hours_end = ?,
+      quiet_bypass_critical = ?,
       updated_at = ?
      WHERE id = ?`,
   ).run(
@@ -128,6 +167,32 @@ export function updateRule(
     patch.priority !== undefined ? Number(patch.priority) : existing.priority,
     JSON.stringify(patch.conditions ?? existing.conditions),
     JSON.stringify(patch.actions ?? existing.actions),
+    patch.dedupWindowSec !== undefined
+      ? Math.max(0, Math.round(Number(patch.dedupWindowSec) || 0))
+      : existing.dedupWindowSec,
+    patch.dedupKeyTemplate !== undefined
+      ? patch.dedupKeyTemplate.trim() || '{{event}}:{{title}}'
+      : existing.dedupKeyTemplate,
+    patch.quietHoursEnabled !== undefined
+      ? patch.quietHoursEnabled
+        ? 1
+        : 0
+      : existing.quietHoursEnabled
+        ? 1
+        : 0,
+    patch.quietHoursStart !== undefined
+      ? patch.quietHoursStart.trim() || '23:00'
+      : existing.quietHoursStart,
+    patch.quietHoursEnd !== undefined
+      ? patch.quietHoursEnd.trim() || '08:00'
+      : existing.quietHoursEnd,
+    patch.quietBypassCritical !== undefined
+      ? patch.quietBypassCritical
+        ? 1
+        : 0
+      : existing.quietBypassCritical
+        ? 1
+        : 0,
     now,
     id,
   )

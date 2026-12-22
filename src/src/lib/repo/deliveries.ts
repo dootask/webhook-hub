@@ -265,7 +265,7 @@ export function getOverviewStats(
     .prepare(
       `SELECT
          COUNT(*) AS total,
-         SUM(CASE WHEN status IN ('success', 'skipped') THEN 1 ELSE 0 END) AS ok_cnt,
+         SUM(CASE WHEN status IN ('success', 'skipped', 'aggregated', 'suppressed') THEN 1 ELSE 0 END) AS ok_cnt,
          SUM(CASE WHEN status IN ('failed', 'rejected', 'partial') THEN 1 ELSE 0 END) AS fail_cnt,
          AVG(duration_ms) AS avg_ms
        FROM deliveries

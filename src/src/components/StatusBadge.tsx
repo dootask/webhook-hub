@@ -44,6 +44,14 @@ export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
       label: t('statusRejected'),
       cls: 'bg-danger-soft text-danger-text',
     },
+    aggregated: {
+      label: t('statusAggregated'),
+      cls: 'bg-warning-soft text-warning-text',
+    },
+    suppressed: {
+      label: t('statusSuppressed'),
+      cls: 'bg-fill text-text-2',
+    },
   }
   const item = map[status] ?? map.skipped
   return (

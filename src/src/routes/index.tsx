@@ -132,12 +132,14 @@ function WebhookHubApp() {
     void refreshAll()
   }, [hostStatus, refreshAll])
 
-  // Deep-link support: ?tab=logs&deliveryId=dlv_xxx
+  // Deep-link support: ?tab=logs&deliveryId=dlv_xxx（消费后立即清理 tab/deliveryId，保留 theme/lang）
   useEffect(() => {
     if (hostStatus === 'loading') return
-    const sp = new URLSearchParams(window.location.search)
-    const tab = sp.get('tab')
-    const deliveryId = sp.get('deliveryId')
+    const url = new URL(window.location.href)
+    const tab = url.searchParams.get('tab')
+    const deliveryId = url.searchParams.get('deliveryId')
+    if (!tab && !deliveryId) return
+
     if (tab === 'logs' || tab === 'connectors' || tab === 'overview') {
       setActiveTab(tab)
     }
@@ -147,6 +149,12 @@ function WebhookHubApp() {
         .then((res) => setSelectedDelivery(res.item))
         .catch(() => {})
     }
+
+    url.searchParams.delete('tab')
+    url.searchParams.delete('deliveryId')
+    const nextSearch = url.searchParams.toString()
+    const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`
+    window.history.replaceState(null, '', nextUrl)
   }, [hostStatus])
 
   async function handleToggleConnector(c: ConnectorDto, nextEnabled: boolean) {

@@ -9,6 +9,7 @@ import {
   tokenFrom,
 } from '#/lib/auth'
 import { ensureBot, inviteBotToGroup } from '#/lib/dootask-server'
+import { validateOutboundUrl } from '#/lib/outbound'
 import { deleteRule, getRuleById, updateRule } from '#/lib/repo/rules'
 import type { RuleAction } from '#/lib/types'
 
@@ -29,6 +30,12 @@ const patchSchema = z.object({
     })
     .optional(),
   actions: z.array(z.any()).optional(),
+  dedupWindowSec: z.number().int().min(0).max(86400).optional(),
+  dedupKeyTemplate: z.string().max(200).optional(),
+  quietHoursEnabled: z.boolean().optional(),
+  quietHoursStart: z.string().regex(/^\d{1,2}:\d{2}$/).optional(),
+  quietHoursEnd: z.string().regex(/^\d{1,2}:\d{2}$/).optional(),
+  quietBypassCritical: z.boolean().optional(),
 })
 
 export const Route = createFileRoute('/api/rules/$id')({
@@ -56,9 +63,21 @@ export const Route = createFileRoute('/api/rules/$id')({
           )
         }
 
+        const actions = parsed.data.actions as Array<RuleAction> | undefined
+        if (actions) {
+          for (const act of actions) {
+            if (act.type === 'outbound_webhook' && act.enabled) {
+              const check = validateOutboundUrl(act.url ?? '')
+              if (!check.valid) {
+                return badRequest(check.reason || '出站 Webhook URL 无效', 'VALIDATION_ERROR')
+              }
+            }
+          }
+        }
+
         const updated = updateRule(params.id, {
           ...parsed.data,
-          actions: parsed.data.actions as Array<RuleAction> | undefined,
+          actions,
         })
         if (!updated) return notFound('规则不存在')
 

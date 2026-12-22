@@ -7,6 +7,7 @@ import {
   sendBotCardToGroup,
   sendBotCardToUser,
 } from '#/lib/dootask-server'
+import { executeOutboundWebhook } from '#/lib/outbound'
 import { normalizeWebhookEvent } from '#/lib/parser'
 import {
   countRecentFailedDeliveries,
@@ -15,6 +16,7 @@ import {
 import { listRulesByConnector } from '#/lib/repo/rules'
 import { matchRules, renderTemplate } from '#/lib/rules-engine'
 import { sanitizeHeaders, verifyWebhookSignature } from '#/lib/signature'
+import { evaluateRuleSuppression } from '#/lib/suppression'
 import type {
   ActionExecutionResult,
   ConnectorRecord,
@@ -30,6 +32,9 @@ export interface IngestOptions {
   replayedFromId?: string | null
   skipSignatureCheck?: boolean
   operatorToken?: string | null
+  now?: Date
+  fetchFn?: typeof fetch
+  sleepFn?: (ms: number) => Promise<void>
 }
 
 export interface IngestResult {
@@ -43,8 +48,9 @@ export interface IngestResult {
  * 2. 严格验签（失败返回 401 并落库 rejected 日志）
  * 3. 解析 JSON 与标准化事件
  * 4. 匹配有序路由规则
- * 5. 执行多动作（DooTask 机器人推送 / 自动建任务）
- * 6. 落库完整投递审计日志 + 失败告警与角标同步
+ * 5. 逐规则检查静默维护窗口与同指纹聚合去重（人工重放默认绕过）
+ * 6. 执行多动作（DooTask 机器人推送 / 自动建任务 / 出站 HTTP Webhook 转发）
+ * 7. 落库完整投递审计日志 + 失败告警与角标同步
  */
 export async function processWebhookIngest(
   options: IngestOptions,
@@ -191,10 +197,62 @@ export async function processWebhookIngest(
     return { httpStatus: 200, delivery }
   }
 
-  // 5. Execute actions
+  // 5. Evaluate suppression/dedup & execute actions
   const actionResults: Array<ActionExecutionResult> = []
+  const isManualReplay = Boolean(options.replayedFromId)
 
   for (const rule of matched) {
+    const guard = evaluateRuleSuppression({
+      rule,
+      normalized,
+      rawPayload: parsedPayload,
+      deliveryId,
+      isManualReplay,
+      now: options.now,
+    })
+
+    if (guard.decision === 'suppressed') {
+      actionResults.push({
+        ruleId: rule.id,
+        ruleName: rule.name,
+        actionType: 'suppression',
+        targetLabel: `静默窗口 ${guard.quietWindow}`,
+        ok: true,
+        message: guard.reason,
+        detail: {
+          decision: 'suppressed',
+          quietWindow: guard.quietWindow,
+        },
+        durationMs: 0,
+      })
+      continue
+    }
+
+    if (guard.decision === 'aggregated') {
+      actionResults.push({
+        ruleId: rule.id,
+        ruleName: rule.name,
+        actionType: 'dedup',
+        targetLabel: `指纹 ${guard.fingerprint}`,
+        ok: true,
+        message: guard.reason,
+        detail: {
+          decision: 'aggregated',
+          fingerprint: guard.fingerprint,
+          suppressedCount: guard.suppressedCount,
+          windowSec: guard.windowSec,
+        },
+        durationMs: 0,
+      })
+      continue
+    }
+
+    const replayTag = guard.bypassedByReplay ? '（手动重放）' : ''
+    const dedupNote =
+      guard.prevSuppressedCount > 0
+        ? `*注：上一周期内已聚合去重 ${guard.prevSuppressedCount} 次同类事件*`
+        : ''
+
     for (const action of rule.actions) {
       if (!action.enabled) continue
       const actStart = Date.now()
@@ -214,6 +272,9 @@ export async function processWebhookIngest(
         if (normalized.url) {
           lines.push(`- **链接**：[查看原文](${normalized.url})`)
         }
+        if (dedupNote) {
+          lines.push('', dedupNote)
+        }
         lines.push('', buildOpenDeliveryButton(deliveryId, '查看投递详情'))
         const mdText = lines.filter(Boolean).join('\n')
 
@@ -232,7 +293,16 @@ export async function processWebhookIngest(
               ? `群组：${action.targetDialogName}`
               : `群组 #${dialogId}`,
             ok: res.ok,
-            message: res.ok ? '已推送 Markdown 卡片到群组' : res.error || '推送失败',
+            message: res.ok
+              ? `已推送 Markdown 卡片到群组${replayTag}`
+              : res.error || '推送失败',
+            detail: {
+              ...(guard.bypassedByReplay ? { manualReplay: true } : {}),
+              ...(guard.prevSuppressedCount > 0
+                ? { prevSuppressedCount: guard.prevSuppressedCount }
+                : {}),
+              ...(guard.fingerprint ? { fingerprint: guard.fingerprint } : {}),
+            },
             durationMs: Date.now() - actStart,
           })
         } else {
@@ -272,8 +342,15 @@ export async function processWebhookIngest(
               ok: okCnt === userIds.length,
               message:
                 okCnt === userIds.length
-                  ? `已推送给 ${okCnt} 位成员`
+                  ? `已推送给 ${okCnt} 位成员${replayTag}`
                   : `成功 ${okCnt}/${userIds.length}：${errors.slice(0, 2).join('; ')}`,
+              detail: {
+                ...(guard.bypassedByReplay ? { manualReplay: true } : {}),
+                ...(guard.prevSuppressedCount > 0
+                  ? { prevSuppressedCount: guard.prevSuppressedCount }
+                  : {}),
+                ...(guard.fingerprint ? { fingerprint: guard.fingerprint } : {}),
+              },
               durationMs: Date.now() - actStart,
             })
           }
@@ -317,10 +394,43 @@ export async function processWebhookIngest(
             : `项目 #${projectId}`,
           ok: res.ok,
           message: res.ok
-            ? `已自动创建任务 #${res.taskId}`
+            ? `已自动创建任务 #${res.taskId}${replayTag}`
             : res.error || '自动创建任务失败',
-          detail: res.taskId ? { taskId: res.taskId } : undefined,
+          detail: {
+            ...(res.taskId ? { taskId: res.taskId } : {}),
+            ...(guard.bypassedByReplay ? { manualReplay: true } : {}),
+          },
           durationMs: Date.now() - actStart,
+        })
+      } else if (action.type === 'outbound_webhook') {
+        const outRes = await executeOutboundWebhook({
+          action,
+          normalized,
+          rawPayload: parsedPayload,
+          connectorName: connector.name,
+          fetchFn: options.fetchFn,
+          sleepFn: options.sleepFn,
+        })
+        actionResults.push({
+          ruleId: rule.id,
+          ruleName: rule.name,
+          actionType: 'outbound_webhook',
+          targetLabel: outRes.targetUrlMasked,
+          ok: outRes.ok,
+          message: outRes.ok
+            ? `HTTP ${outRes.httpStatus}（尝试 ${outRes.attempts} 次）${replayTag}`
+            : `${outRes.error || '转发失败'}（尝试 ${outRes.attempts} 次）`,
+          detail: {
+            type: 'outbound_webhook',
+            targetUrlMasked: outRes.targetUrlMasked,
+            httpStatus: outRes.httpStatus,
+            attempts: outRes.attempts,
+            responseSnippet: outRes.responseSnippet,
+            sanitizedHeaders: outRes.sanitizedHeaders,
+            ...(outRes.error ? { error: outRes.error } : {}),
+            ...(guard.bypassedByReplay ? { manualReplay: true } : {}),
+          },
+          durationMs: outRes.durationMs,
         })
       }
     }
@@ -328,17 +438,32 @@ export async function processWebhookIngest(
 
   let status: DeliveryStatus = 'success'
   let errorMessage: string | null = null
-  if (actionResults.length === 0) {
-    status = 'skipped'
-  } else {
-    const failedCount = actionResults.filter((a) => !a.ok).length
-    if (failedCount === actionResults.length) {
+
+  const realActions = actionResults.filter(
+    (a) => a.actionType !== 'suppression' && a.actionType !== 'dedup',
+  )
+  const dedupEntries = actionResults.filter((a) => a.actionType === 'dedup')
+  const suppressEntries = actionResults.filter(
+    (a) => a.actionType === 'suppression',
+  )
+
+  if (realActions.length > 0) {
+    const failedCount = realActions.filter((a) => !a.ok).length
+    if (failedCount === realActions.length) {
       status = 'failed'
       errorMessage = `${failedCount} 个动作执行失败`
     } else if (failedCount > 0) {
       status = 'partial'
-      errorMessage = `${failedCount}/${actionResults.length} 个动作执行失败`
+      errorMessage = `${failedCount}/${realActions.length} 个动作执行失败`
+    } else {
+      status = 'success'
     }
+  } else if (dedupEntries.length > 0) {
+    status = 'aggregated'
+  } else if (suppressEntries.length > 0) {
+    status = 'suppressed'
+  } else {
+    status = 'skipped'
   }
 
   const delivery = insertDelivery({

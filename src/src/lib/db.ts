@@ -95,7 +95,35 @@ function initSchema(db: Database.Database): void {
       connector_id TEXT PRIMARY KEY,
       last_alerted_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS rule_suppression_state (
+      rule_id TEXT NOT NULL,
+      fingerprint TEXT NOT NULL,
+      window_started_at TEXT NOT NULL,
+      suppressed_count INTEGER NOT NULL DEFAULT 0,
+      last_delivery_id TEXT,
+      PRIMARY KEY (rule_id, fingerprint)
+    );
   `)
+
+  // v0.2.0 幂等列迁移：兼容 0.1.0 存量数据库
+  const ruleCols = db
+    .prepare('PRAGMA table_info(routing_rules)')
+    .all() as Array<{ name: string }>
+  const existingCols = new Set(ruleCols.map((c) => c.name))
+  const migrations: Array<[string, string]> = [
+    ['dedup_window_sec', 'INTEGER NOT NULL DEFAULT 0'],
+    ['dedup_key_template', "TEXT NOT NULL DEFAULT '{{event}}:{{title}}'"],
+    ['quiet_hours_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+    ['quiet_hours_start', "TEXT NOT NULL DEFAULT '23:00'"],
+    ['quiet_hours_end', "TEXT NOT NULL DEFAULT '08:00'"],
+    ['quiet_bypass_critical', 'INTEGER NOT NULL DEFAULT 1'],
+  ]
+  for (const [col, def] of migrations) {
+    if (!existingCols.has(col)) {
+      db.exec(`ALTER TABLE routing_rules ADD COLUMN ${col} ${def}`)
+    }
+  }
 }
 
 function daysAgoIso(days: number, hourOffset = 10, minOffset = 15): string {

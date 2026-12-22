@@ -249,29 +249,87 @@ export function DeliveryDetailDrawer({
               </div>
             ) : (
               <div className="space-y-2">
-                {delivery.actionResults.map((a, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-start justify-between gap-3 rounded-xl bg-fill-subtle p-3 text-xs"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-1.5 font-medium text-foreground">
-                        {a.ok ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary-text" />
-                        ) : (
-                          <XCircle className="h-3.5 w-3.5 shrink-0 text-danger-text" />
+                {delivery.actionResults.map((a, idx) => {
+                  const detail = a.detail ?? {}
+                  const fingerprint =
+                    typeof detail.fingerprint === 'string'
+                      ? detail.fingerprint
+                      : ''
+                  const responseSnippet =
+                    typeof detail.responseSnippet === 'string'
+                      ? detail.responseSnippet
+                      : ''
+                  const attempts =
+                    typeof detail.attempts === 'number' ? detail.attempts : null
+                  const httpStatus =
+                    typeof detail.httpStatus === 'number'
+                      ? detail.httpStatus
+                      : null
+
+                  return (
+                    <div
+                      key={idx}
+                      className="space-y-1.5 rounded-xl bg-fill-subtle p-3 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                            {a.ok ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary-text" />
+                            ) : (
+                              <XCircle className="h-3.5 w-3.5 shrink-0 text-danger-text" />
+                            )}
+                            <span className="truncate">{a.ruleName}</span>
+                            {a.actionType === 'outbound_webhook' && (
+                              <span className="rounded bg-info-soft px-1.5 py-0.5 text-[10px] text-info-text">
+                                Outbound HTTP
+                              </span>
+                            )}
+                            {a.actionType === 'dedup' && (
+                              <span className="rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning-text">
+                                {t('statusAggregated')}
+                              </span>
+                            )}
+                            {a.actionType === 'suppression' && (
+                              <span className="rounded bg-fill px-1.5 py-0.5 text-[10px] text-text-2">
+                                {t('statusSuppressed')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="break-all text-text-2">
+                            {a.targetLabel} · {a.message}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-text-3">
+                          {a.durationMs}ms
+                        </span>
+                      </div>
+
+                      {fingerprint && (
+                        <div className="break-all font-mono text-[11px] text-text-3">
+                          Fingerprint: {fingerprint}
+                        </div>
+                      )}
+
+                      {a.actionType === 'outbound_webhook' &&
+                        (httpStatus !== null ||
+                          attempts !== null ||
+                          responseSnippet) && (
+                          <div className="space-y-1 rounded-lg bg-block p-2 font-mono text-[11px] text-text-2">
+                            <div>
+                              HTTP {httpStatus ?? 'ERR'} · Attempts:{' '}
+                              {attempts ?? 1}
+                            </div>
+                            {responseSnippet && (
+                              <div className="max-h-24 overflow-auto whitespace-pre-wrap break-all text-text-3">
+                                {responseSnippet}
+                              </div>
+                            )}
+                          </div>
                         )}
-                        <span className="truncate">{a.ruleName}</span>
-                      </div>
-                      <div className="text-text-2">
-                        {a.targetLabel} · {a.message}
-                      </div>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-text-3">
-                      {a.durationMs}ms
-                    </span>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>

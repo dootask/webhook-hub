@@ -556,6 +556,20 @@ export function ConnectorDrawer({
                       >
                         {r.enabled ? t('enabled') : t('disabled')}
                       </span>
+                      {r.dedupWindowSec > 0 && (
+                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning-text">
+                          {locale === 'zh' ? '去重 ' : 'Dedup '}
+                          {r.dedupWindowSec >= 60 && r.dedupWindowSec % 60 === 0
+                            ? `${r.dedupWindowSec / 60}m`
+                            : `${r.dedupWindowSec}s`}
+                        </span>
+                      )}
+                      {r.quietHoursEnabled && (
+                        <span className="rounded-full bg-fill px-2 py-0.5 text-[11px] font-medium text-text-2">
+                          {locale === 'zh' ? '静默 ' : 'Quiet '}
+                          {r.quietHoursStart}-{r.quietHoursEnd}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-text-2">
                       <span>
@@ -606,7 +620,9 @@ export function ConnectorDrawer({
                           ? a.targetType === 'group'
                             ? `机器人群消息 → ${a.targetDialogName || `群组 #${a.targetDialogId ?? '-'}`}`
                             : `机器人私信 → ${a.targetUserIds.length} 位成员`
-                          : `自动建任务 → ${a.projectName || `项目 #${a.projectId ?? '-'}`}`}
+                          : a.type === 'dootask_task'
+                            ? `自动建任务 → ${a.projectName || `项目 #${a.projectId ?? '-'}`}`
+                            : `出站 ${a.method || 'POST'} → ${a.url}`}
                       </span>
                     ))}
                 </div>
