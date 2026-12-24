@@ -8,15 +8,19 @@ import {
   sendBotCardToUser,
 } from '#/lib/dootask-server'
 import { executeOutboundWebhook } from '#/lib/outbound'
-import { normalizeWebhookEvent } from '#/lib/parser'
+import { normalizeWebhookEvent, parseWebhookBody } from '#/lib/parser'
 import {
   countRecentFailedDeliveries,
   insertDelivery,
 } from '#/lib/repo/deliveries'
 import { listRulesByConnector } from '#/lib/repo/rules'
-import { matchRules, renderTemplate } from '#/lib/rules-engine'
+import { matchRules } from '#/lib/rules-engine'
 import { sanitizeHeaders, verifyWebhookSignature } from '#/lib/signature'
 import { evaluateRuleSuppression } from '#/lib/suppression'
+import {
+  buildDooTaskCardContent,
+  renderSharedTemplate,
+} from '#/lib/template-preview'
 import type {
   ActionExecutionResult,
   ConnectorRecord,
@@ -28,6 +32,7 @@ export interface IngestOptions {
   connector: ConnectorRecord
   rawBody: string
   headers: Record<string, string>
+  queryToken?: string | null
   isTest?: boolean
   replayedFromId?: string | null
   skipSignatureCheck?: boolean
@@ -92,6 +97,7 @@ export async function processWebhookIngest(
       secret: connector.secret,
       rawBody,
       headers,
+      queryToken: options.queryToken,
     })
     if (!sigCheck.valid) {
       const delivery = insertDelivery({
@@ -131,11 +137,9 @@ export async function processWebhookIngest(
     }
   }
 
-  // 2. Parse JSON payload
-  let parsedPayload: unknown
-  try {
-    parsedPayload = rawBody.trim() ? JSON.parse(rawBody) : {}
-  } catch {
+  // 2. Parse JSON or form-urlencoded payload (阿里云云监控常发 form-urlencoded)
+  const bodyParsed = parseWebhookBody(rawBody, headers['content-type'])
+  if (!bodyParsed.ok) {
     const delivery = insertDelivery({
       id: deliveryId,
       connectorId: connector.id,
@@ -144,7 +148,7 @@ export async function processWebhookIngest(
       provider: connector.provider,
       status: 'failed',
       httpStatus: 400,
-      eventType: 'invalid_json',
+      eventType: 'invalid_payload',
       signatureValid: true,
       requestHeaders: sanitized,
       rawPayload: rawBody,
@@ -152,13 +156,14 @@ export async function processWebhookIngest(
       matchedRuleIds: [],
       matchedRuleNames: [],
       actionResults: [],
-      errorMessage: '请求体不是合法的 JSON 格式',
+      errorMessage: bodyParsed.error,
       durationMs: Date.now() - startedAt,
       isTest: Boolean(options.isTest),
       replayedFromId: options.replayedFromId ?? null,
     })
     return { httpStatus: 400, delivery }
   }
+  const parsedPayload = bodyParsed.data
 
   // 3. Normalize event
   const normalized = normalizeWebhookEvent({
@@ -248,35 +253,25 @@ export async function processWebhookIngest(
     }
 
     const replayTag = guard.bypassedByReplay ? '（手动重放）' : ''
-    const dedupNote =
-      guard.prevSuppressedCount > 0
-        ? `*注：上一周期内已聚合去重 ${guard.prevSuppressedCount} 次同类事件*`
-        : ''
 
     for (const action of rule.actions) {
       if (!action.enabled) continue
       const actStart = Date.now()
 
       if (action.type === 'dootask_message') {
-        const title = renderTemplate(
-          action.titleTemplate || `**【${connector.name}】{{title}}**`,
+        const card = buildDooTaskCardContent({
+          titleTemplate: action.titleTemplate,
+          bodyTemplate: action.bodyTemplate,
           normalized,
-          parsedPayload,
-        )
-        const body = renderTemplate(
-          action.bodyTemplate || '{{summary}}',
-          normalized,
-          parsedPayload,
-        )
-        const lines = [title, body]
-        if (normalized.url) {
-          lines.push(`- **链接**：[查看原文](${normalized.url})`)
-        }
-        if (dedupNote) {
-          lines.push('', dedupNote)
-        }
-        lines.push('', buildOpenDeliveryButton(deliveryId, '查看投递详情'))
-        const mdText = lines.filter(Boolean).join('\n')
+          rawPayload: parsedPayload,
+          connectorName: connector.name,
+          prevSuppressedCount: guard.prevSuppressedCount,
+        })
+        const mdText = [
+          ...card.markdownLines,
+          '',
+          buildOpenDeliveryButton(deliveryId, '查看投递详情'),
+        ].join('\n')
 
         if (action.targetType === 'group') {
           const dialogId = Number(action.targetDialogId)
@@ -369,15 +364,17 @@ export async function processWebhookIngest(
           })
           continue
         }
-        const taskTitle = renderTemplate(
+        const taskTitle = renderSharedTemplate(
           action.titleTemplate || `[{{provider}}] {{title}}`,
           normalized,
           parsedPayload,
+          connector.name,
         ).slice(0, 120)
-        const taskContent = renderTemplate(
+        const taskContent = renderSharedTemplate(
           action.contentTemplate || '{{summary}}\n\n来源：{{repo}}\n链接：{{url}}',
           normalized,
           parsedPayload,
+          connector.name,
         )
         const res = await createDooTaskTask({
           projectId,

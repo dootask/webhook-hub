@@ -1,4 +1,4 @@
-import { renderTemplate } from '#/lib/rules-engine'
+import { buildOutboundBodyContent } from '#/lib/template-preview'
 import type {
   NormalizedEvent,
   OutboundWebhookAction,
@@ -99,32 +99,7 @@ export function renderOutboundBody(params: {
   rawPayload: unknown
   connectorName: string
 }): string {
-  const trimmed = params.template.trim()
-  if (!trimmed) {
-    return JSON.stringify(
-      {
-        connector: params.connectorName,
-        ...params.normalized,
-      },
-      null,
-      2,
-    )
-  }
-
-  const enriched: NormalizedEvent = {
-    ...params.normalized,
-    extra: {
-      ...params.normalized.extra,
-      connector: params.connectorName,
-    },
-  }
-
-  // 支持 {{connector}} 与 {{timestamp}} 以及所有标准字段 / {{raw.xxx}}
-  const preReplaced = trimmed
-    .replace(/\{\{\s*connector\s*\}\}/g, params.connectorName)
-    .replace(/\{\{\s*timestamp\s*\}\}/g, params.normalized.timestamp)
-
-  return renderTemplate(preReplaced, enriched, params.rawPayload)
+  return buildOutboundBodyContent(params)
 }
 
 export interface OutboundExecutionResult {

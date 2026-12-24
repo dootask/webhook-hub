@@ -391,7 +391,7 @@ export function ConnectorsTab({
               ? '快速从内置平台模板创建连接器'
               : 'Quick Create from Built-in Provider Templates'}
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             {PROVIDER_LIST.map((tpl) => (
               <button
                 key={tpl.id}

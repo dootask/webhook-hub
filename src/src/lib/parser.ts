@@ -497,6 +497,288 @@ function parseGeneric(
   }
 }
 
+/**
+ * 兼容解析 JSON 与 application/x-www-form-urlencoded 回调体（阿里云监控常用 form-urlencoded）。
+ */
+export function parseWebhookBody(
+  rawBody: string,
+  contentType?: string,
+): { ok: true; data: unknown } | { ok: false; error: string } {
+  const trimmed = rawBody.trim()
+  if (!trimmed) return { ok: true, data: {} }
+
+  const ct = (contentType ?? '').toLowerCase()
+  const looksFormUrlEncoded =
+    ct.includes('application/x-www-form-urlencoded') ||
+    (!trimmed.startsWith('{') && !trimmed.startsWith('[') && trimmed.includes('='))
+
+  if (looksFormUrlEncoded) {
+    const params = new URLSearchParams(trimmed)
+    const obj: Record<string, string> = {}
+    let count = 0
+    for (const [k, v] of params.entries()) {
+      obj[k] = v
+      count += 1
+    }
+    if (count > 0) {
+      return { ok: true, data: obj }
+    }
+  }
+
+  try {
+    return { ok: true, data: JSON.parse(trimmed) }
+  } catch {
+    return { ok: false, error: '请求体不是合法的 JSON 或表单编码格式' }
+  }
+}
+
+function parseJenkins(payload: Record<string, unknown>): NormalizedEvent {
+  const jobName = asStr(payload.name) || asStr(payload.display_name) || 'jenkins-job'
+  const build = asObj(payload.build)
+  const scm = asObj(build.scm)
+  const buildNum = asStr(build.number)
+  const phase = asStr(build.phase).toUpperCase() || 'COMPLETED'
+  const status = asStr(build.status).toUpperCase() || (phase === 'STARTED' ? 'STARTED' : 'UNKNOWN')
+  const branch = asStr(scm.branch).replace(/^origin\//, '')
+  const url = asStr(build.full_url) || asStr(build.url) || asStr(payload.url)
+  const notes = asStr(build.notes) || asStr(build.log)
+
+  let severity = 'info'
+  if (status === 'FAILURE' || status === 'FAILED') severity = 'critical'
+  else if (status === 'UNSTABLE' || status === 'ABORTED') severity = 'warning'
+
+  const event = `build.${phase.toLowerCase()}`
+  const title = `${jobName}${buildNum ? ` #${buildNum}` : ''} (${status})`
+  const summaryParts = [
+    `阶段：${phase}`,
+    `状态：${status}`,
+    branch ? `分支：${branch}` : '',
+    asStr(scm.commit) ? `提交：${asStr(scm.commit).slice(0, 10)}` : '',
+    notes ? `备注：${notes.slice(0, 200)}` : '',
+  ].filter(Boolean)
+
+  return {
+    provider: 'jenkins',
+    event,
+    title,
+    summary: summaryParts.join(' | '),
+    actor: asStr(build.user) || 'Jenkins',
+    repo: jobName,
+    branch,
+    severity,
+    status,
+    url,
+    timestamp: new Date().toISOString(),
+    extra: { buildNumber: buildNum, phase },
+  }
+}
+
+function parseYunxiao(
+  payload: Record<string, unknown>,
+  headers: Record<string, string>,
+): NormalizedEvent {
+  const headerEvent =
+    getHeader(headers, 'x-yunxiao-event') ||
+    getHeader(headers, 'x-coding-event') ||
+    ''
+  const kind =
+    asStr(payload.object_kind) ||
+    asStr(payload.event) ||
+    headerEvent.toLowerCase() ||
+    (payload.pipeline || payload.task ? 'pipeline' : payload.commits ? 'push' : 'custom')
+
+  const now = new Date().toISOString()
+
+  if (kind.includes('pipeline') || payload.pipeline || payload.task) {
+    const pipeline = asObj(payload.pipeline)
+    const task = asObj(payload.task)
+    const pipeName =
+      asStr(pipeline.name) || asStr(payload.pipelineName) || '云效流水线'
+    const status =
+      asStr(task.status) || asStr(payload.status) || asStr(pipeline.status) || 'UNKNOWN'
+    const stageName = asStr(task.stageName)
+    const branch = asStr(task.branch) || stripRefPrefix(asStr(payload.ref))
+    const actor =
+      asStr(task.executorName) ||
+      asStr(asObj(payload.user).name) ||
+      asStr(payload.operator) ||
+      '云效'
+    const isFail = /fail|error|cancel/i.test(status)
+    const url =
+      asStr(pipeline.url) || asStr(task.url) || asStr(payload.pipelineUrl)
+    const msg = asStr(task.message) || asStr(payload.message)
+
+    return {
+      provider: 'yunxiao',
+      event: `pipeline.${status.toLowerCase()}`,
+      title: `${pipeName}${stageName ? ` · ${stageName}` : ''} (${status})`,
+      summary: msg || `流水线 ${pipeName} 当前状态：${status}`,
+      actor,
+      repo: pipeName,
+      branch,
+      severity: isFail ? 'critical' : 'info',
+      status,
+      url,
+      timestamp: now,
+      extra: { stageName },
+    }
+  }
+
+  // Merge Request / Push (兼容云效 Codeup 与 Coding DevOps 结构)
+  const repoObj = asObj(payload.repository || payload.project)
+  const repo =
+    asStr(repoObj.path_with_namespace) ||
+    asStr(repoObj.full_name) ||
+    asStr(repoObj.name) ||
+    'yunxiao/repo'
+  const userObj = asObj(payload.user || payload.sender)
+  const actor =
+    asStr(userObj.name) ||
+    asStr(userObj.username) ||
+    asStr(userObj.login) ||
+    asStr(payload.user_name) ||
+    'unknown'
+
+  if (kind.includes('merge') || payload.merge_request || payload.object_attributes) {
+    const attrs = asObj(payload.object_attributes || payload.merge_request)
+    const action = asStr(attrs.action) || asStr(payload.action) || asStr(attrs.state)
+    const iid = asStr(attrs.iid) || asStr(attrs.number)
+    return {
+      provider: 'yunxiao',
+      event: action ? `merge_request.${action}` : 'merge_request',
+      action,
+      title: `MR ${iid ? `#${iid} ` : ''}${asStr(attrs.title) || '(无标题)'}`,
+      summary: asStr(attrs.description).slice(0, 240) || `合并请求状态：${asStr(attrs.state) || action}`,
+      actor,
+      repo,
+      branch: asStr(attrs.target_branch) || asStr(attrs.source_branch),
+      severity: 'info',
+      status: asStr(attrs.state) || action || 'open',
+      url: asStr(attrs.url) || asStr(attrs.html_url) || asStr(repoObj.web_url),
+      timestamp: now,
+      extra: { iid },
+    }
+  }
+
+  // Push fallback
+  const branch = stripRefPrefix(asStr(payload.ref))
+  const commits = Array.isArray(payload.commits) ? payload.commits : []
+  const lastCommit = commits.length > 0 ? asObj(commits[commits.length - 1]) : {}
+  const msg = asStr(lastCommit.message).split('\n')[0]
+  return {
+    provider: 'yunxiao',
+    event: 'push',
+    title: msg || `Push to ${branch || repo}`,
+    summary: commits.length > 0 ? `共推送 ${commits.length} 个提交：${msg}` : `推送至分支 ${branch}`,
+    actor,
+    repo,
+    branch,
+    severity: 'info',
+    status: 'pushed',
+    url: asStr(lastCommit.url) || asStr(repoObj.web_url) || asStr(repoObj.html_url),
+    timestamp: now,
+    extra: { commitCount: commits.length },
+  }
+}
+
+function parseAliyunCms(payload: Record<string, unknown>): NormalizedEvent {
+  const alertName = asStr(payload.alertName) || asStr(payload.ruleName) || '阿里云监控告警'
+  const alertState = asStr(payload.alertState).toUpperCase() || 'ALERT'
+  const triggerLevel = asStr(payload.triggerLevel).toUpperCase() || (alertState === 'OK' ? 'INFO' : 'WARN')
+  const metricName = asStr(payload.metricName)
+  const instanceName = asStr(payload.instanceName) || asStr(payload.dimensions) || asStr(payload.namespace) || 'aliyun'
+  const curValue = asStr(payload.curValue)
+  const expression = asStr(payload.expression)
+
+  let severity = 'info'
+  if (alertState === 'OK') {
+    severity = 'info'
+  } else if (triggerLevel === 'CRITICAL') {
+    severity = 'critical'
+  } else if (triggerLevel === 'WARN' || triggerLevel === 'WARNING') {
+    severity = 'warning'
+  }
+
+  const stateZh = alertState === 'OK' ? '已恢复' : alertState === 'ALERT' ? '触发中' : alertState
+  const title = `${alertName} (${stateZh})`
+  const summaryParts = [
+    metricName ? `指标：${metricName}` : '',
+    curValue ? `当前值：${curValue}` : '',
+    expression ? `触发条件：${expression}` : '',
+    instanceName ? `实例：${instanceName}` : '',
+  ].filter(Boolean)
+
+  return {
+    provider: 'aliyun_cms',
+    event: alertState.toLowerCase(),
+    title,
+    summary: summaryParts.join(' | ') || title,
+    actor: '阿里云云监控',
+    repo: instanceName,
+    branch: asStr(payload.namespace),
+    severity,
+    status: alertState,
+    url: asStr(payload.url),
+    timestamp: new Date().toISOString(),
+    extra: { metricName, curValue, triggerLevel },
+  }
+}
+
+function parseTencentMonitor(payload: Record<string, unknown>): NormalizedEvent {
+  const alarmStatusRaw = asStr(payload.alarmStatus)
+  const isFiring = alarmStatusRaw === '1' || alarmStatusRaw.toLowerCase() === 'firing'
+  const status = isFiring ? 'firing' : 'resolved'
+  const statusZh = isFiring ? '触发' : '恢复'
+
+  const objInfo = asObj(payload.alarmObjInfo)
+  const dims = asObj(objInfo.dimensions)
+  const policyInfo = asObj(payload.alarmPolicyInfo)
+  const cond = asObj(policyInfo.conditions)
+
+  const policyName =
+    asStr(policyInfo.policyName) || asStr(payload.alarmType) || '腾讯云监控告警'
+  const objName =
+    asStr(dims.objName) ||
+    asStr(dims.unInstanceId) ||
+    asStr(objInfo.namespace) ||
+    'tencent-cloud'
+  const metricShow = asStr(cond.metricShowName) || asStr(cond.metricName)
+  const curVal = asStr(cond.currentValue)
+  const unit = asStr(cond.unit)
+  const calcType = asStr(cond.calcType)
+  const calcVal = asStr(cond.calcValue)
+  const region = asStr(objInfo.region)
+
+  const severity = isFiring ? 'critical' : 'info'
+  const title = `${policyName}（${statusZh}）`
+  const summaryParts = [
+    metricShow ? `指标：${metricShow}` : '',
+    curVal ? `当前值：${curVal}${unit}` : '',
+    calcVal ? `阈值：${calcType} ${calcVal}${unit}` : '',
+    region ? `地域：${region}` : '',
+    `对象：${objName}`,
+  ].filter(Boolean)
+
+  return {
+    provider: 'tencent_monitor',
+    event: status,
+    title,
+    summary: summaryParts.join(' | '),
+    actor: '腾讯云监控',
+    repo: objName,
+    branch: region,
+    severity,
+    status,
+    url: asStr(payload.url),
+    timestamp: new Date().toISOString(),
+    extra: {
+      alarmType: asStr(payload.alarmType),
+      namespace: asStr(objInfo.namespace),
+      metricName: asStr(cond.metricName),
+    },
+  }
+}
+
 export function normalizeWebhookEvent(params: {
   provider: ProviderType
   payload: unknown
@@ -515,6 +797,14 @@ export function normalizeWebhookEvent(params: {
       return parseSentry(obj, params.headers)
     case 'prometheus':
       return parsePrometheus(obj)
+    case 'jenkins':
+      return parseJenkins(obj)
+    case 'yunxiao':
+      return parseYunxiao(obj, params.headers)
+    case 'aliyun_cms':
+      return parseAliyunCms(obj)
+    case 'tencent_monitor':
+      return parseTencentMonitor(obj)
     case 'generic':
     default:
       return parseGeneric(obj, params.fieldMapping)

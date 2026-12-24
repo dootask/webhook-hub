@@ -413,6 +413,257 @@ export const PROVIDER_TEMPLATES: Record<ProviderType, ProviderTemplate> = {
     ],
   },
 
+  jenkins: {
+    id: 'jenkins',
+    name: { zh: 'Jenkins 构建通知', en: 'Jenkins Build Notification' },
+    shortName: 'Jenkins',
+    description: {
+      zh: '支持 X-Jenkins-Token / X-Webhook-Secret / X-Signature-256 验签，解析 Job 构建阶段与状态',
+      en: 'X-Jenkins-Token / X-Webhook-Secret / X-Signature-256 verification for Jenkins build notifications',
+    },
+    signatureHeader: 'X-Jenkins-Token / X-Webhook-Secret / X-Signature-256',
+    signatureMethod: 'Token or HMAC-SHA256',
+    supportedEvents: ['build.completed', 'build.finalized', 'build.started'],
+    setupSteps: {
+      zh: [
+        '在 Jenkins 中安装 Notification Plugin 或 Generic Webhook Trigger 插件',
+        '在 Job 配置中新增 Notification Endpoint，URL 填入上方入站地址，Format 选择 JSON',
+        '若配置了密钥，通过请求头 X-Jenkins-Token 或 X-Webhook-Secret 传递密钥',
+      ],
+      en: [
+        'Install Jenkins Notification Plugin or Generic Webhook Trigger',
+        'Add a JSON Notification Endpoint pointing to the Inbound URL above',
+        'Pass the connector Secret via X-Jenkins-Token or X-Webhook-Secret header',
+      ],
+    },
+    defaultTitleTemplate: '**【Jenkins 构建】{{repo}} {{status}}**',
+    defaultBodyTemplate:
+      '- **任务**：{{title}}\n- **分支**：{{branch}}\n- **级别**：{{severity}}\n- **详情**：{{summary}}',
+    samples: [
+      {
+        key: 'jenkins-build-failure',
+        label: { zh: '构建失败（FAILURE）', en: 'Build Failed (FAILURE)' },
+        payload: {
+          name: 'dootask-backend-prod',
+          url: 'job/dootask-backend-prod/',
+          build: {
+            full_url: 'https://jenkins.example.com/job/dootask-backend-prod/128/',
+            number: 128,
+            phase: 'FINALIZED',
+            status: 'FAILURE',
+            scm: {
+              branch: 'origin/main',
+              commit: '8f3a91c2',
+            },
+            notes: 'Unit test suite failed in PaymentServiceTest (2 failed)',
+          },
+        },
+      },
+      {
+        key: 'jenkins-build-success',
+        label: { zh: '构建成功（SUCCESS）', en: 'Build Succeeded (SUCCESS)' },
+        payload: {
+          name: 'dootask-web-release',
+          build: {
+            full_url: 'https://jenkins.example.com/job/dootask-web-release/85/',
+            number: 85,
+            phase: 'COMPLETED',
+            status: 'SUCCESS',
+            scm: {
+              branch: 'release/3.2',
+            },
+          },
+        },
+      },
+    ],
+  },
+
+  yunxiao: {
+    id: 'yunxiao',
+    name: { zh: '阿里云效 / Coding DevOps', en: 'Aliyun Yunxiao / Coding' },
+    shortName: '云效/Coding',
+    description: {
+      zh: '支持 X-Yunxiao-Token / X-Coding-Signature (HMAC-SHA1/256) 验签，解析代码推送、MR 与流水线',
+      en: 'X-Yunxiao-Token / X-Coding-Signature (HMAC-SHA1/256) verification for push, MR, and pipeline events',
+    },
+    signatureHeader: 'X-Yunxiao-Token / X-Coding-Signature',
+    signatureMethod: 'Token or HMAC-SHA1/SHA256',
+    supportedEvents: ['push', 'merge_request', 'pipeline'],
+    setupSteps: {
+      zh: [
+        '进入阿里云效 Codeup/Flow 或 Coding 项目设置 -> Webhooks -> 新建 Webhook',
+        'URL 填入上方入站地址，密钥填入本连接器 Secret（云效传 X-Yunxiao-Token，Coding 传 X-Coding-Signature）',
+        '勾选代码推送、合并请求或流水线运行通知事件后保存',
+      ],
+      en: [
+        'Open Aliyun Yunxiao / Coding Project Settings -> Webhooks -> Add Webhook',
+        'Paste Inbound URL and connector Secret (X-Yunxiao-Token or X-Coding-Signature)',
+        'Select Push, Merge Request, or Pipeline events and save',
+      ],
+    },
+    defaultTitleTemplate: '**【云效 DevOps】{{repo}} {{event}}**',
+    defaultBodyTemplate:
+      '- **标题**：{{title}}\n- **操作人**：{{actor}}\n- **分支**：{{branch}}\n- **状态**：{{status}}\n- **摘要**：{{summary}}',
+    samples: [
+      {
+        key: 'yunxiao-pipeline-fail',
+        label: { zh: '流水线运行失败（pipeline）', en: 'Pipeline Failed (pipeline)' },
+        eventHeader: { 'X-Yunxiao-Event': 'pipeline' },
+        payload: {
+          event: 'pipeline',
+          pipeline: {
+            name: '生产环境灰度发布流水线',
+            url: 'https://flow.aliyun.com/pipelines/88231/current',
+          },
+          task: {
+            stageName: '镜像构建与部署',
+            status: 'FAILED',
+            executorName: '林晨',
+            branch: 'main',
+            message: '容器健康检查超时（120s）',
+          },
+        },
+      },
+      {
+        key: 'yunxiao-mr-opened',
+        label: { zh: '合并请求创建（merge_request）', en: 'MR Opened (merge_request)' },
+        eventHeader: { 'X-Yunxiao-Event': 'merge_request' },
+        payload: {
+          object_kind: 'merge_request',
+          user: { name: '陈宇' },
+          repository: { name: 'order-center' },
+          object_attributes: {
+            iid: 56,
+            title: '优化订单分库分表路由性能',
+            action: 'open',
+            state: 'opened',
+            target_branch: 'main',
+            url: 'https://codeup.aliyun.com/acme/order-center/change/56',
+            description: '减少慢 SQL 查询耗时 45%',
+          },
+        },
+      },
+    ],
+  },
+
+  aliyun_cms: {
+    id: 'aliyun_cms',
+    name: { zh: '阿里云监控告警', en: 'Alibaba Cloud Monitor' },
+    shortName: '阿里云监控',
+    description: {
+      zh: '兼容 JSON 与 form-urlencoded 回调体，支持 X-Webhook-Secret / ?token= 验签与级别映射',
+      en: 'Supports JSON and application/x-www-form-urlencoded callbacks with X-Webhook-Secret or ?token=',
+    },
+    signatureHeader: 'X-Webhook-Secret / ?token=',
+    signatureMethod: 'Secret Header or Query Token',
+    supportedEvents: ['alert', 'ok', 'insufficient_data'],
+    setupSteps: {
+      zh: [
+        '进入阿里云云监控控制台 -> 告警服务 -> 告警规则 -> 回调 URL',
+        '回调 URL 填入上方入站地址；若开启密钥，可在 URL 后拼接 ?token=<密钥>（日志已自动脱敏）或使用自定义头 X-Webhook-Secret',
+        '同时兼容阿里云默认的 application/x-www-form-urlencoded 与 JSON 回调格式',
+      ],
+      en: [
+        'Open Alibaba Cloud Monitor -> Alert Rules -> Callback URL',
+        'Paste Inbound URL; append ?token=<SECRET> (auto-redacted in logs) or pass X-Webhook-Secret',
+        'Compatible with both application/x-www-form-urlencoded and JSON payloads',
+      ],
+    },
+    defaultTitleTemplate: '**【阿里云监控 {{status}}】{{title}}**',
+    defaultBodyTemplate:
+      '- **级别**：{{severity}}\n- **实例**：{{repo}}\n- **详情**：{{summary}}',
+    samples: [
+      {
+        key: 'aliyun-cms-critical',
+        label: { zh: 'ECS CPU 严重告警（ALERT）', en: 'ECS High CPU Alert (ALERT)' },
+        payload: {
+          alertName: 'ECS-生产集群CPU使用率告警',
+          alertState: 'ALERT',
+          triggerLevel: 'CRITICAL',
+          metricName: 'cpu_total',
+          instanceName: 'ecs-prod-api-01 (i-bp18x9k2a)',
+          curValue: '96.8%',
+          expression: '$Average >= 90%',
+          namespace: 'acs_ecs_dashboard',
+        },
+      },
+      {
+        key: 'aliyun-cms-ok',
+        label: { zh: '告警恢复（OK）', en: 'Alert Recovered (OK)' },
+        payload: {
+          alertName: 'ECS-生产集群CPU使用率告警',
+          alertState: 'OK',
+          triggerLevel: 'INFO',
+          metricName: 'cpu_total',
+          instanceName: 'ecs-prod-api-01 (i-bp18x9k2a)',
+          curValue: '32.4%',
+          expression: '$Average >= 90%',
+        },
+      },
+    ],
+  },
+
+  tencent_monitor: {
+    id: 'tencent_monitor',
+    name: { zh: '腾讯云可观测/云监控告警', en: 'Tencent Cloud Monitor' },
+    shortName: '腾讯云监控',
+    description: {
+      zh: '支持 X-Webhook-Secret / X-Signature-256 / ?token= 验签，解析腾讯云告警触发与恢复事件',
+      en: 'X-Webhook-Secret / X-Signature-256 / ?token= verification for Tencent Cloud Monitor alerts',
+    },
+    signatureHeader: 'X-Webhook-Secret / X-Signature-256 / ?token=',
+    signatureMethod: 'Secret Header, HMAC-SHA256, or Query Token',
+    supportedEvents: ['firing', 'resolved'],
+    setupSteps: {
+      zh: [
+        '进入腾讯云可观测平台（云监控）-> 通知模板 -> 接口回调',
+        '回调地址填入上方入站地址；若开启密钥，可附加 ?token=<密钥> 或在请求头配置 X-Webhook-Secret',
+        '将通知模板绑定至对应告警策略即可接收触发（alarmStatus=1）与恢复（alarmStatus=0）通知',
+      ],
+      en: [
+        'Open Tencent Cloud Monitor -> Notification Templates -> Webhook Callback',
+        'Paste Inbound URL; append ?token=<SECRET> or pass X-Webhook-Secret header',
+        'Bind the template to alert policies to receive firing (1) and resolved (0) events',
+      ],
+    },
+    defaultTitleTemplate: '**【腾讯云监控 {{status}}】{{title}}**',
+    defaultBodyTemplate:
+      '- **级别**：{{severity}}\n- **对象**：{{repo}}\n- **详情**：{{summary}}',
+    samples: [
+      {
+        key: 'tencent-monitor-firing',
+        label: { zh: 'CDB 数据库连接数告警（触发）', en: 'CDB Connections Alert (Firing)' },
+        payload: {
+          sessionId: 'sess_tc_99201',
+          alarmStatus: '1',
+          alarmType: 'metric',
+          alarmObjInfo: {
+            region: 'ap-guangzhou',
+            namespace: 'qce/cdb',
+            appId: '1251000001',
+            dimensions: {
+              unInstanceId: 'cdb-prod-01',
+              objName: '核心交易主库 (cdb-prod-01)',
+            },
+          },
+          alarmPolicyInfo: {
+            policyId: 'policy-8x9k',
+            policyName: '核心 MySQL 连接数高水位告警',
+            policyTypeCname: '云数据库 MySQL',
+            conditions: {
+              metricName: 'threads_connected',
+              metricShowName: '当前打开连接数',
+              calcType: '>',
+              calcValue: '1500',
+              currentValue: '1842',
+              unit: '个',
+            },
+          },
+        },
+      },
+    ],
+  },
+
   generic: {
     id: 'generic',
     name: { zh: '通用 JSON Webhook', en: 'Generic JSON Webhook' },
@@ -463,8 +714,12 @@ export const PROVIDER_LIST: Array<ProviderTemplate> = [
   PROVIDER_TEMPLATES.github,
   PROVIDER_TEMPLATES.gitlab,
   PROVIDER_TEMPLATES.gitea,
+  PROVIDER_TEMPLATES.jenkins,
+  PROVIDER_TEMPLATES.yunxiao,
   PROVIDER_TEMPLATES.sentry,
   PROVIDER_TEMPLATES.prometheus,
+  PROVIDER_TEMPLATES.aliyun_cms,
+  PROVIDER_TEMPLATES.tencent_monitor,
   PROVIDER_TEMPLATES.generic,
 ]
 
@@ -491,6 +746,10 @@ export function buildCurlExample(params: {
       headers.push(`-H "X-Hub-Signature-256: sha256=<HMAC_SHA256_HEX>"`)
     } else if (params.provider === 'gitea') {
       headers.push(`-H "X-Gitea-Signature: <HMAC_SHA256_HEX>"`)
+    } else if (params.provider === 'jenkins') {
+      headers.push(`-H "X-Jenkins-Token: <YOUR_SECRET>"`)
+    } else if (params.provider === 'yunxiao') {
+      headers.push(`-H "X-Yunxiao-Token: <YOUR_SECRET>"`)
     } else {
       headers.push(`-H "X-Webhook-Secret: <YOUR_SECRET>"`)
     }

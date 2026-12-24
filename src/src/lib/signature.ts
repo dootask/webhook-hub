@@ -17,6 +17,10 @@ export function computeHmacSha256Hex(rawBody: string, secret: string): string {
   return crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex')
 }
 
+export function computeHmacSha1Hex(rawBody: string, secret: string): string {
+  return crypto.createHmac('sha1', secret).update(rawBody, 'utf8').digest('hex')
+}
+
 function getHeader(
   headers: Record<string, string>,
   name: string,
@@ -36,14 +40,16 @@ export function verifyWebhookSignature(params: {
   secret: string
   rawBody: string
   headers: Record<string, string>
+  queryToken?: string | null
 }): SignatureVerifyResult {
   const secret = params.secret.trim()
   if (!secret) {
     return { valid: true }
   }
 
-  const { provider, rawBody, headers } = params
+  const { provider, rawBody, headers, queryToken } = params
   const expectedHex = computeHmacSha256Hex(rawBody, secret)
+  const expectedSha1Hex = computeHmacSha1Hex(rawBody, secret)
   const expectedPrefixed = `sha256=${expectedHex}`
 
   if (provider === 'github') {
@@ -131,6 +137,118 @@ export function verifyWebhookSignature(params: {
     }
   }
 
+  if (provider === 'jenkins') {
+    const jToken = getHeader(headers, 'x-jenkins-token')
+    if (jToken) {
+      return timingSafeEqualStr(jToken, secret)
+        ? { valid: true }
+        : { valid: false, reason: 'X-Jenkins-Token 校验失败' }
+    }
+    const wToken = getHeader(headers, 'x-webhook-secret')
+    if (wToken) {
+      return timingSafeEqualStr(wToken, secret)
+        ? { valid: true }
+        : { valid: false, reason: 'X-Webhook-Secret 校验失败' }
+    }
+    const sig256 = getHeader(headers, 'x-signature-256')
+    if (sig256) {
+      const normalized = sig256.toLowerCase().replace(/^sha256=/, '')
+      return timingSafeEqualStr(normalized, expectedHex.toLowerCase())
+        ? { valid: true }
+        : { valid: false, reason: 'X-Signature-256 签名校验失败' }
+    }
+    return {
+      valid: false,
+      reason: '缺少 X-Jenkins-Token / X-Webhook-Secret / X-Signature-256',
+    }
+  }
+
+  if (provider === 'yunxiao') {
+    const yToken = getHeader(headers, 'x-yunxiao-token')
+    if (yToken) {
+      return timingSafeEqualStr(yToken, secret)
+        ? { valid: true }
+        : { valid: false, reason: 'X-Yunxiao-Token 校验失败' }
+    }
+    const codingSig = getHeader(headers, 'x-coding-signature')
+    if (codingSig) {
+      const lower = codingSig.toLowerCase()
+      if (lower.startsWith('sha1=')) {
+        return timingSafeEqualStr(lower.slice(5), expectedSha1Hex.toLowerCase())
+          ? { valid: true }
+          : { valid: false, reason: 'X-Coding-Signature (SHA1) 签名校验失败' }
+      }
+      const norm = lower.replace(/^sha256=/, '')
+      if (
+        timingSafeEqualStr(norm, expectedHex.toLowerCase()) ||
+        timingSafeEqualStr(norm, expectedSha1Hex.toLowerCase())
+      ) {
+        return { valid: true }
+      }
+      return { valid: false, reason: 'X-Coding-Signature 签名校验失败' }
+    }
+    const wToken = getHeader(headers, 'x-webhook-secret')
+    if (wToken) {
+      return timingSafeEqualStr(wToken, secret)
+        ? { valid: true }
+        : { valid: false, reason: 'X-Webhook-Secret 校验失败' }
+    }
+    return {
+      valid: false,
+      reason: '缺少 X-Yunxiao-Token / X-Coding-Signature / X-Webhook-Secret',
+    }
+  }
+
+  if (provider === 'aliyun_cms') {
+    const wToken = getHeader(headers, 'x-webhook-secret')
+    if (wToken) {
+      return timingSafeEqualStr(wToken, secret)
+        ? { valid: true }
+        : { valid: false, reason: 'X-Webhook-Secret 校验失败' }
+    }
+    const sig256 = getHeader(headers, 'x-signature-256')
+    if (sig256) {
+      const normalized = sig256.toLowerCase().replace(/^sha256=/, '')
+      return timingSafeEqualStr(normalized, expectedHex.toLowerCase())
+        ? { valid: true }
+        : { valid: false, reason: 'X-Signature-256 签名校验失败' }
+    }
+    if (queryToken?.trim()) {
+      return timingSafeEqualStr(queryToken.trim(), secret)
+        ? { valid: true }
+        : { valid: false, reason: 'URL query token 校验失败' }
+    }
+    return {
+      valid: false,
+      reason: '缺少 X-Webhook-Secret 或 URL ?token= 凭据',
+    }
+  }
+
+  if (provider === 'tencent_monitor') {
+    const wToken = getHeader(headers, 'x-webhook-secret')
+    if (wToken) {
+      return timingSafeEqualStr(wToken, secret)
+        ? { valid: true }
+        : { valid: false, reason: 'X-Webhook-Secret 校验失败' }
+    }
+    const sig256 = getHeader(headers, 'x-signature-256')
+    if (sig256) {
+      const normalized = sig256.toLowerCase().replace(/^sha256=/, '')
+      return timingSafeEqualStr(normalized, expectedHex.toLowerCase())
+        ? { valid: true }
+        : { valid: false, reason: 'X-Signature-256 签名校验失败' }
+    }
+    if (queryToken?.trim()) {
+      return timingSafeEqualStr(queryToken.trim(), secret)
+        ? { valid: true }
+        : { valid: false, reason: 'URL query token 校验失败' }
+    }
+    return {
+      valid: false,
+      reason: '缺少 X-Webhook-Secret / X-Signature-256 / ?token= 凭据',
+    }
+  }
+
   // generic
   const token = getHeader(headers, 'x-webhook-secret')
   if (token) {
@@ -174,6 +292,10 @@ export function buildSignedHeaders(params: {
     headers['X-Gitea-Signature'] = hex
   } else if (params.provider === 'sentry') {
     headers['Sentry-Hook-Signature'] = hex
+  } else if (params.provider === 'jenkins') {
+    headers['X-Jenkins-Token'] = secret
+  } else if (params.provider === 'yunxiao') {
+    headers['X-Yunxiao-Token'] = secret
   } else {
     headers['X-Webhook-Secret'] = secret
     headers['X-Signature-256'] = `sha256=${hex}`
@@ -184,6 +306,8 @@ export function buildSignedHeaders(params: {
 const SENSITIVE_HEADER_KEYS = new Set([
   'authorization',
   'x-gitlab-token',
+  'x-jenkins-token',
+  'x-yunxiao-token',
   'x-webhook-secret',
   'cookie',
   'set-cookie',

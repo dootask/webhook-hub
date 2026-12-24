@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Loader2, Plus, Trash2, Users } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bot, ChevronDown, ChevronUp, Eye, Loader2, Plus, Trash2, Users } from 'lucide-react'
 import { AppDrawer } from '#/components/ui/AppDrawer'
 import { AppSelect } from '#/components/ui/AppSelect'
 import { UserChip } from '#/components/UserChip'
@@ -7,6 +7,12 @@ import { apiRequest } from '#/lib/api-client'
 import { pickDooTaskUsers, showToast } from '#/lib/dootask'
 import { useI18n } from '#/lib/i18n'
 import { PROVIDER_TEMPLATES } from '#/lib/providers'
+import {
+  TEMPLATE_VARIABLES,
+  buildDooTaskCardContent,
+  buildOutboundBodyContent,
+  getProviderSampleEvent,
+} from '#/lib/template-preview'
 import type {
   ConditionOperator,
   ConnectorDto,
@@ -98,9 +104,52 @@ export function RuleEditorDrawer({
   const [projects, setProjects] = useState<Array<DooTaskProjectLite>>([])
   const [localUsers, setLocalUsers] = useState<Record<number, UserLite>>({})
   const [saving, setSaving] = useState(false)
+  const [activeMsgField, setActiveMsgField] = useState<'title' | 'body'>('body')
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
+  const [outboundPreviewOpen, setOutboundPreviewOpen] = useState(false)
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
   const outboundUrlRef = useRef<HTMLInputElement | null>(null)
+
+  const sampleContext = useMemo(() => {
+    if (!connector) return null
+    return getProviderSampleEvent(connector.provider)
+  }, [connector])
+
+  const cardPreview = useMemo(() => {
+    if (!connector || !sampleContext) return null
+    return buildDooTaskCardContent({
+      titleTemplate: msgTitle,
+      bodyTemplate: msgBody,
+      normalized: sampleContext.normalized,
+      rawPayload: sampleContext.rawPayload,
+      connectorName: connector.name,
+      prevSuppressedCount: dedupPreset !== '0' ? 3 : 0,
+    })
+  }, [connector, sampleContext, msgTitle, msgBody, dedupPreset])
+
+  const outboundBodyPreview = useMemo(() => {
+    if (!connector || !sampleContext || !outboundPreviewOpen) return ''
+    const rendered = buildOutboundBodyContent({
+      template: outboundBodyTemplate,
+      normalized: sampleContext.normalized,
+      rawPayload: sampleContext.rawPayload,
+      connectorName: connector.name,
+    })
+    try {
+      return JSON.stringify(JSON.parse(rendered), null, 2)
+    } catch {
+      return rendered
+    }
+  }, [connector, sampleContext, outboundBodyTemplate, outboundPreviewOpen])
+
+  function insertTemplateVar(variable: string) {
+    if (activeMsgField === 'title') {
+      setMsgTitle((prev) => `${prev}${variable}`)
+    } else {
+      setMsgBody((prev) => `${prev}${variable}`)
+    }
+  }
 
   useEffect(() => {
     if (!open || !connector) return
@@ -830,6 +879,7 @@ export function RuleEditorDrawer({
                 <input
                   type="text"
                   value={msgTitle}
+                  onFocus={() => setActiveMsgField('title')}
                   onChange={(e) => setMsgTitle(e.target.value)}
                   className="wh-input"
                 />
@@ -841,11 +891,104 @@ export function RuleEditorDrawer({
                 </label>
                 <textarea
                   value={msgBody}
+                  onFocus={() => setActiveMsgField('body')}
                   onChange={(e) => setMsgBody(e.target.value)}
                   rows={4}
                   className="wh-textarea font-mono text-xs"
                 />
               </div>
+
+              {/* 快捷变量芯片 */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-text-3">
+                  {t('quickVarsLabel')}（
+                  {activeMsgField === 'title'
+                    ? locale === 'zh'
+                      ? '插入到标题'
+                      : 'into title'
+                    : locale === 'zh'
+                      ? '插入到正文'
+                      : 'into body'}
+                  ）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {TEMPLATE_VARIABLES.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => insertTemplateVar(v)}
+                      className="wh-hover-fill rounded-md bg-fill px-2 py-1 font-mono text-[11px] text-primary-text transition-colors"
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* DooTask 聊天卡片实时预览（桌面常驻，窄屏可折叠） */}
+              {cardPreview && (
+                <div className="space-y-2 rounded-xl bg-fill-subtle p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-text-2">
+                      <Eye className="h-3.5 w-3.5 text-primary-text" />
+                      <span>{t('cardPreviewTitle')}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePreviewOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-text md:hidden"
+                    >
+                      <span>
+                        {mobilePreviewOpen
+                          ? t('cardPreviewHide')
+                          : t('cardPreviewShow')}
+                      </span>
+                      {mobilePreviewOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div
+                    className={`${
+                      mobilePreviewOpen ? 'block' : 'hidden'
+                    } md:block`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-text">
+                        <Bot className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-2 rounded-2xl rounded-tl-md bg-block p-3 text-xs leading-relaxed text-foreground">
+                        <div className="font-semibold text-foreground break-words">
+                          {cardPreview.title.replace(/\*\*/g, '')}
+                        </div>
+                        <div className="space-y-1 whitespace-pre-wrap break-words text-text-2">
+                          {cardPreview.body.split('\n').map((line, i) => (
+                            <div key={i}>{line.replace(/\*\*/g, '')}</div>
+                          ))}
+                        </div>
+                        {cardPreview.url && (
+                          <div className="truncate text-[11px] text-link">
+                            查看原文: {cardPreview.url}
+                          </div>
+                        )}
+                        {cardPreview.dedupNote && (
+                          <div className="rounded-lg bg-warning-soft px-2 py-1 text-[11px] text-warning-text">
+                            {cardPreview.dedupNote.replace(/\*/g, '')}
+                          </div>
+                        )}
+                        <div className="pt-1">
+                          <span className="inline-flex items-center rounded-lg bg-primary-soft px-2.5 py-1 text-[11px] font-medium text-primary-text">
+                            {t('viewDeliveryBtn')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1068,6 +1211,30 @@ export function RuleEditorDrawer({
                   placeholder={OUTBOUND_SAMPLE_JSON}
                   className="wh-textarea font-mono text-xs"
                 />
+              </div>
+
+              {/* 出站 JSON Body 实时预览（可折叠） */}
+              <div className="rounded-xl bg-fill-subtle p-2.5">
+                <button
+                  type="button"
+                  onClick={() => setOutboundPreviewOpen((v) => !v)}
+                  className="flex w-full items-center justify-between text-xs font-medium text-text-2"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Eye className="h-3.5 w-3.5 text-primary-text" />
+                    <span>{t('outboundPreviewTitle')}</span>
+                  </span>
+                  {outboundPreviewOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                {outboundPreviewOpen && (
+                  <pre className="mt-2 max-h-52 overflow-auto rounded-lg bg-block p-2.5 font-mono text-[11px] leading-relaxed text-foreground">
+                    {outboundBodyPreview}
+                  </pre>
+                )}
               </div>
             </div>
           )}

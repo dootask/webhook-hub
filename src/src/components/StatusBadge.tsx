@@ -8,8 +8,12 @@ export function ProviderBadge({ provider }: { provider: ProviderType }) {
     github: 'bg-fill text-foreground',
     gitlab: 'bg-warning-soft text-warning-text',
     gitea: 'bg-primary-soft text-primary-text',
+    jenkins: 'bg-danger-soft text-danger-text',
+    yunxiao: 'bg-info-soft text-info-text',
     sentry: 'bg-danger-soft text-danger-text',
-    prometheus: 'bg-info-soft text-info-text',
+    prometheus: 'bg-warning-soft text-warning-text',
+    aliyun_cms: 'bg-warning-soft text-warning-text',
+    tencent_monitor: 'bg-info-soft text-info-text',
     generic: 'bg-fill text-text-2',
   }
   return (

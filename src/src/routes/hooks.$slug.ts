@@ -25,11 +25,13 @@ export const Route = createFileRoute('/hooks/$slug')({
         request.headers.forEach((value, key) => {
           headers[key.toLowerCase()] = value
         })
+        const queryToken = new URL(request.url).searchParams.get('token')
 
         const result = await processWebhookIngest({
           connector,
           rawBody,
           headers,
+          queryToken,
         })
 
         return Response.json(

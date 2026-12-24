@@ -1,10 +1,11 @@
 # Webhook & DevOps Hub (`webhook-hub`)
 
-Inbound webhook hub and DevOps automation center for DooTask (`v0.2.0`).
+Inbound webhook hub and DevOps automation center for DooTask (`v0.3.0`).
 
 ## Features
 
-- **6 Built-in Connector Templates**: GitHub (`X-Hub-Signature-256`), GitLab (`X-Gitlab-Token`), Gitea (`X-Gitea-Signature`), Sentry, Prometheus / Alertmanager, and Generic JSON Webhook (`X-Webhook-Secret` / `X-Signature-256`).
+- **10 Built-in Connector Templates**: GitHub, GitLab, Gitea, Sentry, Prometheus / Alertmanager, **Jenkins**, **Aliyun Yunxiao / Coding DevOps**, **Alibaba Cloud Monitor** (JSON & form-urlencoded), **Tencent Cloud Monitor**, and Generic JSON Webhook.
+- **WYSIWYG Live Card & Outbound JSON Preview**: Clickable template variable chips and real-time DooTask bot chat card & outbound JSON body preview powered by a shared renderer.
 - **Public Unauthenticated Ingest**: Each connector exposes `/apps/webhook-hub/hooks/<slug>` with strict signature verification (`HTTP 401` on mismatch), sanitized header snapshots, and full delivery auditing.
 - **Visual Routing Rules & Multi-Action Orchestration**: Match by event type and dot-path field conditions (`equals`, `not_equals`, `contains`, `regex`) to combine:
   - **Action A**: DooTask bot Markdown cards (private message or group chat with automatic bot join).

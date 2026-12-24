@@ -4,6 +4,10 @@ export type ProviderType =
   | 'gitea'
   | 'sentry'
   | 'prometheus'
+  | 'jenkins'
+  | 'yunxiao'
+  | 'aliyun_cms'
+  | 'tencent_monitor'
   | 'generic'
 
 export type DeliveryStatus =
