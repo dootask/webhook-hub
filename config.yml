@@ -6,6 +6,7 @@ description:
   zh: 面向研发与运维的集成自动化中心，内置 10 套国内外连接器模板（GitHub/GitLab/Gitea/Jenkins/云效/Sentry/Prometheus/阿里云监控/腾讯云监控/通用 JSON），支持严格验签、防风暴聚合与静默窗口、机器人卡片实时预览、出站转发、测试模拟与一键重放。
 author: kuaifan
 website: https://www.dootask.com/
+github: https://github.com/dootask/webhook-hub
 tags:
   - Webhook
   - DevOps
