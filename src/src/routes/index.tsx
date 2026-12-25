@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Bell, Plus } from 'lucide-react'
+import { Bell, Plus, Webhook } from 'lucide-react'
 import { ConnectorDrawer } from '#/components/ConnectorDrawer'
 import { ConnectorsTab } from '#/components/ConnectorsTab'
 import { DeliveriesTab } from '#/components/DeliveriesTab'
@@ -184,20 +184,53 @@ function WebhookHubApp() {
     void fetchDeliveries({ connectorId: cid, status: st, q })
   }
 
+  const navTabs = [
+    { key: 'overview' as const, label: t('tabOverview'), count: 0 },
+    {
+      key: 'connectors' as const,
+      label: t('tabConnectors'),
+      count: connectors.length,
+    },
+    { key: 'logs' as const, label: t('tabLogs'), count: 0 },
+  ]
+
   return (
     <div className="flex h-full flex-col bg-transparent">
-      {/* 顶栏与胶囊同一条中线 */}
-      <header className="wh-app-header">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <h1 className="truncate text-lg font-semibold text-foreground md:text-xl">
-            {t('appTitle')}
+      {/* 通透无边框沉浸式顶栏：桌面端品牌 + 分段页签 + 操作按钮单行对齐宿主胶囊 */}
+      <header className="wh-app-header bg-transparent">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Webhook className="h-4 w-4" />
+          </div>
+          <h1 className="truncate text-[15px] font-semibold tracking-tight text-foreground">
+            {t('appTitleShort')}
           </h1>
-          {me && (
-            <span className="hidden shrink-0 rounded-full bg-fill px-2.5 py-0.5 text-[11px] font-medium text-text-2 sm:inline-flex">
-              {isAdmin ? t('adminBadge') : t('readOnlyBadge')}
-            </span>
-          )}
         </div>
+
+        {/* 桌面端一级页签（统一分段胶囊轨） */}
+        <nav className="ml-3 hidden items-center gap-0.5 rounded-xl border border-border/40 bg-muted/80 p-0.5 md:inline-flex">
+          {navTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex h-[28px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-medium transition-all duration-150 ${
+                activeTab === tab.key
+                  ? 'bg-segment font-semibold text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.count > 0 && (
+                <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-fill px-1 text-[11px] font-semibold leading-none tabular-nums text-text-2">
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex-1" />
 
         <div className="flex shrink-0 items-center gap-2">
           {isAdmin && (
@@ -205,8 +238,9 @@ function WebhookHubApp() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="wh-btn wh-btn-secondary wh-btn-icon"
+                className="wh-hover-fill inline-flex h-[var(--capsule-height,30px)] w-[var(--capsule-height,30px)] shrink-0 items-center justify-center rounded-full bg-fill-button text-foreground transition-colors md:h-8 md:w-8"
                 title={t('settings')}
+                aria-label={t('settings')}
               >
                 <Bell className="h-4 w-4" />
               </button>
@@ -217,9 +251,9 @@ function WebhookHubApp() {
                   setPresetProvider(undefined)
                   setConnectorDrawerOpen(true)
                 }}
-                className="wh-btn wh-btn-primary"
+                className="wh-btn-primary inline-flex h-[var(--capsule-height,30px)] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition-colors md:h-8"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span className="sm:hidden">{t('newConnectorShort')}</span>
                 <span className="hidden sm:inline">{t('newConnector')}</span>
               </button>
@@ -228,32 +262,26 @@ function WebhookHubApp() {
         </div>
       </header>
 
-      {/* 分段导航栏（窄屏可横滑不裁切） */}
-      <div className="shrink-0 px-4 pb-3 md:px-6">
-        <div className="wh-no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-fill p-1">
-          {(
-            [
-              ['overview', t('tabOverview')],
-              ['connectors', `${t('tabConnectors')} (${connectors.length})`],
-              ['logs', t('tabLogs')],
-            ] as const
-          ).map(([key, label]) => (
+      {/* 移动端一级页签行（通透无底色、紧凑分段胶囊轨） */}
+      <div className="flex shrink-0 items-center bg-transparent px-4 pb-2 md:hidden">
+        <div className="inline-flex w-full items-center gap-0.5 rounded-xl border border-border/40 bg-muted/80 p-0.5">
+          {navTabs.map((tab) => (
             <button
-              key={key}
+              key={tab.key}
               type="button"
-              onClick={() => setActiveTab(key)}
-              className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors md:text-sm ${
-                activeTab === key
-                  ? 'bg-segment text-foreground'
-                  : 'text-text-2'
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex h-[28px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-2 text-[13px] font-medium transition-all duration-150 ${
+                activeTab === tab.key
+                  ? 'bg-segment font-semibold text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
-              style={
-                activeTab === key
-                  ? { boxShadow: 'var(--segment-shadow)' }
-                  : undefined
-              }
             >
-              {label}
+              <span className="truncate">{tab.label}</span>
+              {tab.count > 0 && (
+                <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-fill px-1 text-[11px] font-semibold leading-none tabular-nums text-text-2">
+                  {tab.count}
+                </span>
+              )}
             </button>
           ))}
         </div>

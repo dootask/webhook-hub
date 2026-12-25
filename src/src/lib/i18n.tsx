@@ -5,6 +5,7 @@ export type Locale = 'zh' | 'en'
 const MESSAGES: Record<Locale, Record<string, string>> = {
   zh: {
     appTitle: '集成与自动化中心',
+    appTitleShort: '集成中心',
     tabOverview: '概览',
     tabConnectors: '入站连接器',
     tabLogs: '投递日志',
@@ -139,6 +140,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
   },
   en: {
     appTitle: 'Webhook & DevOps Hub',
+    appTitleShort: 'Webhook Hub',
     tabOverview: 'Overview',
     tabConnectors: 'Connectors',
     tabLogs: 'Deliveries',

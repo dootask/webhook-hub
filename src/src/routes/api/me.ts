@@ -24,7 +24,7 @@ export const Route = createFileRoute('/api/me')({
         return Response.json({
           user: userOrRes,
           settings,
-          version: process.env.WEBHOOK_HUB_VERSION || '0.3.0',
+          version: process.env.WEBHOOK_HUB_VERSION || '0.3.1',
         })
       },
     },
