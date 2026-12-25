@@ -1,8 +1,11 @@
 node_modules/
 .DS_Store
 *.log
-src/.output/
-src/.tanstack/
+src/frontend/dist/
+src/backend/_build/
+src/backend/.mooncakes/
+src/packages/**/_build/
+src/packages/**/.mooncakes/
 src/data/
 src/*.db
 src/*.db-wal

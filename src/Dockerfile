@@ -1,26 +1,69 @@
-# syntax=docker/dockerfile:1.6
+# syntax=docker/dockerfile:1.7
+# Multi-stage dual-arch (linux/amd64, linux/arm64) Dockerfile for DooTask Webhook & DevOps Hub
+# Build context: ./src
 
-# ---- builder ----
-FROM node:20 AS builder
-WORKDIR /app
-RUN corepack enable pnpm
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
+# Stage 1: Build React 19 + Vite 7 + Tailwind v4 SPA frontend (runs natively on host arch)
+FROM --platform=$BUILDPLATFORM node:22-slim AS frontend-builder
 
-COPY package.json pnpm-lock.yaml ./
-RUN CI=true pnpm install --frozen-lockfile
+WORKDIR /build/frontend
 
-COPY . .
-ENV NODE_ENV=production
+RUN npm install -g pnpm@10
+
+COPY frontend/package.json frontend/pnpm-lock.yaml* ./
+RUN pnpm install --frozen-lockfile || pnpm install
+
+COPY frontend/ ./
 RUN pnpm build
 
-# ---- runner ----
-FROM node:20-slim AS runner
-WORKDIR /app
-ENV NODE_ENV=production \
-    PORT=3000
+# Stage 2: Build 100% MoonBit 1.0 Native single-binary backend (amd64 / arm64)
+FROM debian:bookworm-slim AS backend-builder
 
-COPY --from=builder /app/.output ./.output
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    git \
+    ca-certificates \
+    build-essential \
+    libssl3 \
+    dpkg-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+ENV PATH="/root/.moon/bin:${PATH}"
+
+WORKDIR /build
+
+COPY packages/ ./packages/
+COPY backend/ ./backend/
+
+WORKDIR /build/backend
+
+RUN moon update && moon build --target native --release cmd/server && \
+    BIN="$(find _build/native/release -path '*/cmd/server/server.exe' -o -path '*/cmd/server/server' | head -n 1)" && \
+    test -n "$BIN" && \
+    cp "$BIN" /build/server && \
+    strip /build/server && \
+    chmod +x /build/server && \
+    MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)" && \
+    mkdir -p /build/runtime-libs && \
+    cp -L "/usr/lib/${MULTIARCH}/libssl.so.3" /build/runtime-libs/ && \
+    cp -L "/usr/lib/${MULTIARCH}/libcrypto.so.3" /build/runtime-libs/ && \
+    ldd /build/server
+
+# Stage 3: Minimal distroless runtime image (~31 MB, includes /etc/ssl/certs/ca-certificates.crt)
+FROM gcr.io/distroless/cc-debian12 AS runner
+
+WORKDIR /app
+
+COPY --from=backend-builder /build/server /app/server
+COPY --from=backend-builder /build/runtime-libs/ /usr/lib/
+COPY --from=frontend-builder /build/frontend/dist /app/public
+
+ENV PORT=3000 \
+    DATA_DIR=/app/data \
+    STATIC_DIR=/app/public \
+    DOOTASK_SERVER=http://nginx \
+    LD_LIBRARY_PATH=/usr/lib
 
 EXPOSE 3000
-CMD ["node", ".output/server/index.mjs"]
+
+ENTRYPOINT ["/app/server"]
