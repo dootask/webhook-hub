@@ -1686,7 +1686,7 @@ fn build_empty_trend_7d() -> Array[TrendPoint] {
   let mut i : Int32 = 6
   while i >= 0 {
     let day_ms = now_ms - i.to_int64() * 86_400_000L
-    let d = @plugin_kit.format_date_utc(day_ms / 1000L)
+    let d = @plugin_kit.format_date_utc(day_ms)
     out.push({ date: d, total: 0, success: 0, failed: 0 })
     i -= 1
   }

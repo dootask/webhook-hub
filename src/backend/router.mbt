@@ -1194,7 +1194,7 @@ async fn AppState::handle_api(
       offset=0,
     )
     let csv = build_deliveries_csv(items)
-    let stamp = @plugin_kit.format_date_utc(@plugin_kit.now_sec())
+    let stamp = @plugin_kit.format_date_utc(@plugin_kit.now_ms())
     let filename = "webhook-deliveries-\{stamp}.csv"
     let tok = self.downloads.create_bytes(
       filename,

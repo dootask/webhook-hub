@@ -1092,6 +1092,11 @@ async test "HTTP router enforces 401 auth redline, public /api/health & /hooks/:
     let (dl1, dl1_body) = @http.get("\{base}\{dl_url}")
     assert_eq(dl1.code, 200)
     assert_true(@utf8.decode(dl1_body.binary()).contains("连接器"))
+    let cd = dl1.headers
+      .get(@http.CaseInsensitiveString("content-disposition"))
+      .unwrap_or("")
+    assert_false(cd.contains("1970-"))
+    assert_true(cd.contains(@plugin_kit.format_date_utc(@plugin_kit.now_ms())))
 
     let (dl2, _) = @http.get("\{base}\{dl_url}")
     assert_eq(dl2.code, 410)
@@ -1274,4 +1279,87 @@ async test "outbound webhook does not retry on HTTP 400 and blocks SSRF at execu
   assert_false(ssrf_res.ok)
   assert_eq(ssrf_res.attempts, 0)
   assert_eq(calls.val, 1)
+}
+
+///|
+test "overview trend7d produces 7 distinct real UTC dates (never 1970) and accurately counts today and yesterday deliveries" {
+  let store = Store::open(":memory:", skip_seed=true)
+  defer store.close()
+
+  let conn = store.create_connector(
+    "Trend GitHub",
+    "github",
+    admin_user(),
+    slug=Some("trend-gh"),
+    secret=Some(""),
+  )
+
+  let now_ms = @plugin_kit.now_ms()
+  let today_str = @plugin_kit.format_date_utc(now_ms)
+  let yesterday_str = @plugin_kit.format_date_utc(now_ms - 86_400_000L)
+  let today_iso = "\{today_str}T09:30:00.000Z"
+  let yesterday_iso = "\{yesterday_str}T14:15:00.000Z"
+
+  // Insert 2 deliveries for yesterday (1 success, 1 rejected) and 2 for today (1 success, 1 failed)
+  let rows : Array[(String, String, Int32, String)] = [
+    ("dlv_t_y1", "success", 200, yesterday_iso),
+    ("dlv_t_y2", "rejected", 401, yesterday_iso),
+    ("dlv_t_t1", "success", 200, today_iso),
+    ("dlv_t_t2", "failed", 200, today_iso),
+  ]
+  for row in rows {
+    let (id, st, hst, created_at) = row
+    let stmt = store.conn.prepare(
+      "INSERT INTO deliveries (id, connector_id, connector_name, connector_slug, provider, status, http_status, event_type, signature_valid, request_headers_json, raw_payload, normalized_json, matched_rule_ids_json, matched_rule_names_json, action_results_json, error_message, duration_ms, is_test, replayed_from_id, created_at) VALUES (?1, ?2, ?3, ?4, 'github', ?5, ?6, 'push', 1, '{}', '{}', NULL, '[]', '[]', '[]', NULL, 25, 0, NULL, ?7)",
+    )
+    defer (stmt.finalize() catch { _ => () })
+    stmt.bind(index=1, id)
+    stmt.bind(index=2, conn.id)
+    stmt.bind(index=3, conn.name)
+    stmt.bind(index=4, conn.slug)
+    stmt.bind(index=5, st)
+    stmt.bind(index=6, hst)
+    stmt.bind(index=7, created_at)
+    let _ = stmt.step()
+  }
+
+  let stats = store.get_overview_stats(None)
+  assert_eq(stats.trend_7d.length(), 7)
+
+  // Verify all 7 dates are unique, ascending, and never 1970-*
+  let seen : Map[String, Bool] = Map([])
+  for i, tp in stats.trend_7d {
+    assert_false(tp.date.has_prefix("1970-"))
+    assert_eq(tp.date.length(), 10)
+    assert_true(seen.get(tp.date) is None)
+    seen[tp.date] = true
+    if i > 0 {
+      assert_true(stats.trend_7d[i - 1].date < tp.date)
+    }
+  }
+
+  // Yesterday is index 5, today is index 6
+  let y_bucket = stats.trend_7d[5]
+  assert_eq(y_bucket.date, yesterday_str)
+  assert_eq(y_bucket.total, 2)
+  assert_eq(y_bucket.success, 1)
+  assert_eq(y_bucket.failed, 1)
+
+  let t_bucket = stats.trend_7d[6]
+  assert_eq(t_bucket.date, today_str)
+  assert_eq(t_bucket.total, 2)
+  assert_eq(t_bucket.success, 1)
+  assert_eq(t_bucket.failed, 1)
+
+  // Also verify seeded DB populates non-zero trend counts across the 7 days
+  let seeded = Store::open(":memory:", skip_seed=false)
+  defer seeded.close()
+  let seeded_stats = seeded.get_overview_stats(None)
+  assert_eq(seeded_stats.trend_7d.length(), 7)
+  let mut seeded_sum : Int32 = 0
+  for tp in seeded_stats.trend_7d {
+    assert_false(tp.date.has_prefix("1970-"))
+    seeded_sum += tp.total
+  }
+  assert_eq(seeded_sum, 8)
 }
