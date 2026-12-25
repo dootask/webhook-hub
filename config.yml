@@ -2,8 +2,8 @@ name:
   en: Webhook & DevOps Hub
   zh: 集成与自动化中心
 description:
-  en: Inbound webhook hub with GitHub/GitLab/Gitea/Sentry/Prometheus connectors, signature verification, visual routing rules, DooTask bot cards, task creation, and delivery replay.
-  zh: 面向研发与运维的集成自动化中心，内置 GitHub/GitLab/Gitea/Sentry/Prometheus/通用 JSON 6 套连接器模板，支持严格验签、可视化路由编排、DooTask 机器人推送、自动建任务、测试模拟与一键重放。
+  en: Inbound webhook & DevOps automation hub with 10 connector templates (GitHub, GitLab, Gitea, Jenkins, Yunxiao, Sentry, Prometheus, Alibaba/Tencent Cloud Monitor, Generic), signature verification, alert dedup & quiet hours, outbound HTTP forwarding, live card preview, and replay.
+  zh: 面向研发与运维的集成自动化中心，内置 10 套国内外连接器模板（GitHub/GitLab/Gitea/Jenkins/云效/Sentry/Prometheus/阿里云监控/腾讯云监控/通用 JSON），支持严格验签、防风暴聚合与静默窗口、机器人卡片实时预览、出站转发、测试模拟与一键重放。
 author: kuaifan
 website: https://www.dootask.com/
 tags:
