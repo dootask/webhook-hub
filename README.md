@@ -1,16 +1,38 @@
-# Webhook & DevOps Hub (`webhook-hub`)
+# Integration & Automation Hub
 
-Inbound webhook hub and DevOps automation center for DooTask (`v0.3.0`).
+Bring code events, build pipelines, monitoring alerts, and third-party notifications into DooTask chats with smart noise reduction.
 
-## Features
+<!-- github-only-start -->
+![Integration & Automation Hub Preview](docs/preview.png)
+<!-- github-only-end -->
 
-- **10 Built-in Connector Templates**: GitHub, GitLab, Gitea, Sentry, Prometheus / Alertmanager, **Jenkins**, **Aliyun Yunxiao / Coding DevOps**, **Alibaba Cloud Monitor** (JSON & form-urlencoded), **Tencent Cloud Monitor**, and Generic JSON Webhook.
-- **WYSIWYG Live Card & Outbound JSON Preview**: Clickable template variable chips and real-time DooTask bot chat card & outbound JSON body preview powered by a shared renderer.
-- **Public Unauthenticated Ingest**: Each connector exposes `/apps/webhook-hub/hooks/<slug>` with strict signature verification (`HTTP 401` on mismatch), sanitized header snapshots, and full delivery auditing.
-- **Visual Routing Rules & Multi-Action Orchestration**: Match by event type and dot-path field conditions (`equals`, `not_equals`, `contains`, `regex`) to combine:
-  - **Action A**: DooTask bot Markdown cards (private message or group chat with automatic bot join).
-  - **Action B**: Automatic DooTask task creation.
-  - **Action C**: Outbound HTTP Webhook forwarding (`POST` / `PUT`, SSRF protection, sanitized custom headers, JSON body template, configurable timeout, and exponential backoff retries on network errors / 429 / 5xx).
-- **Alert Storm Prevention & Quiet Hours**: Per-rule fingerprint deduplication window with next-cycle suppression summary, plus overnight/daytime quiet hours with optional `critical`/`error` bypass.
-- **Simulator, Logs & One-Click Replay**: Send signed test payloads directly through the live ingest pipeline, inspect normalized events, suppression/dedup reasons, and outbound HTTP call results, replay deliveries (bypassing quiet hours/dedup), or convert any delivery into a DooTask task via native `addTask`.
-- **Failure Alerts, App Badge & Analytics**: 5-minute debounced admin failure alerts via the "集成助手" bot, 24h failure badge sync, 7-day analytics dashboard, and 60s short-link CSV export.
+## Key Features
+
+- **10 Ready-Made Connectors**: Preconfigured for GitHub, GitLab, Gitea, Jenkins, Yunxiao, Sentry, Prometheus, Alibaba/Tencent Cloud, and generic sources.
+- **Alert Dedup & Quiet Hours**: Collapse repeated alerts automatically and schedule quiet windows to prevent notification fatigue.
+- **Live Card Preview & Testing**: Preview chat notification formatting in real time and fire test events with one click.
+- **Flexible Forwarding & Replay**: Route events to multiple chats or destinations and replay past deliveries anytime.
+- **Verified Delivery Logs**: Protect endpoints with secret verification and inspect complete delivery histories.
+
+## Ideal For
+
+- Engineering: push commits, merge requests, and build statuses into project chats
+- Operations: aggregate and deduplicate server or cloud monitoring alerts
+- Operations & Growth: forward external system events directly into team channels
+
+## Quick Start
+
+1. Click New Integration, choose a platform template, and select a target DooTask chat.
+2. Copy the generated endpoint URL and secret into your external service.
+3. Send a test event to preview the chat card and monitor deliveries in the log tab.
+
+<!-- github-only-start -->
+---
+
+## About DooTask
+
+This plugin is built for **[DooTask](https://github.com/kuaifan/dootask)**, an open-source project collaboration and team messaging platform. Install it with one click from the DooTask App Store.
+
+- Main Repository: [https://github.com/kuaifan/dootask](https://github.com/kuaifan/dootask)
+- Website: [https://www.dootask.com](https://www.dootask.com)
+<!-- github-only-end -->

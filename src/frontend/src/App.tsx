@@ -325,7 +325,7 @@ export function WebhookHubApp() {
       {/* 通透无边框沉浸式顶栏：桌面端品牌 + 分段页签 + 操作按钮单行对齐宿主胶囊 */}
       <header className="wh-app-header bg-transparent">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <div className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white shadow-xs" style={{ backgroundColor: '#9B5FD6' }}>
             <Webhook className="h-4 w-4" />
           </div>
           <h1 className="truncate text-[15px] font-semibold tracking-tight text-foreground">
