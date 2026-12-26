@@ -98,7 +98,7 @@ export function SimulatorModal({
           <button
             type="button"
             onClick={onClose}
-            className="wh-btn wh-btn-secondary"
+            className="wh-btn wh-btn-secondary h-10 px-4 text-sm md:h-8 md:text-[13px]"
           >
             {t('close')}
           </button>
@@ -106,7 +106,7 @@ export function SimulatorModal({
             type="button"
             disabled={sending}
             onClick={() => void handleSend()}
-            className="wh-btn wh-btn-primary"
+            className="wh-btn wh-btn-primary h-10 px-4 text-sm md:h-8 md:text-[13px]"
           >
             {sending ? (
               <Loader2 className="h-4 w-4 animate-spin" />

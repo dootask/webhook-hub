@@ -124,7 +124,7 @@ export function DeliveryDetailDrawer({
             <button
               type="button"
               onClick={() => void handleConvertToTask()}
-              className="wh-btn wh-btn-secondary"
+              className="wh-btn wh-btn-secondary h-10 px-4 text-sm md:h-8 md:text-[13px]"
             >
               <ClipboardPlus className="h-4 w-4 text-primary-text" />
               <span>{t('convertToTask')}</span>
@@ -134,7 +134,7 @@ export function DeliveryDetailDrawer({
                 type="button"
                 disabled={replaying}
                 onClick={() => void handleReplay()}
-                className="wh-btn wh-btn-primary"
+                className="wh-btn wh-btn-primary h-10 px-4 text-sm md:h-8 md:text-[13px]"
               >
                 {replaying ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

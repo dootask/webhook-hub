@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Bot, Loader2, Users } from 'lucide-react'
+import { Bot, Loader2, Users, X } from 'lucide-react'
 import { AppDrawer } from '#/components/ui/AppDrawer'
 import { UserChip } from '#/components/UserChip'
 import { apiRequest } from '#/lib/api-client'
-import { pickDooTaskUsers, showToast } from '#/lib/dootask'
+import {
+  fetchDooTaskUsersSafe,
+  pickDooTaskUsers,
+  showToast,
+} from '#/lib/dootask'
 import { useI18n } from '#/lib/i18n'
 import type { AlertSettings, UserLite } from '#/lib/types'
 
@@ -35,9 +39,55 @@ export function SettingsDrawer({
     setAdminIds(settings.alertAdminUserIds)
   }, [open, settings])
 
+  useEffect(() => {
+    if (!open || adminIds.length === 0) return
+    const missing = adminIds.filter((uid) => {
+      const existing = localUsers[uid] || userMap[uid]
+      return !existing || !existing.avatar
+    })
+    if (missing.length === 0) return
+
+    let cancelled = false
+    void Promise.all([
+      fetchDooTaskUsersSafe(missing),
+      apiRequest<{ users: Record<number, UserLite> }>('/users/resolve', {
+        method: 'POST',
+        json: { userIds: missing },
+      })
+        .then((r) => r.users ?? {})
+        .catch(() => ({}) as Record<number, UserLite>),
+    ]).then(([hostUsers, apiUsers]) => {
+      if (cancelled) return
+      const merged: Record<number, UserLite> = {}
+      for (const uid of missing) {
+        const apiU = apiUsers[uid]
+        const hostU = hostUsers[uid]
+        if (apiU || hostU) {
+          merged[uid] = {
+            userid: uid,
+            nickname: hostU?.nickname || apiU?.nickname || `用户#${uid}`,
+            email: hostU?.email || apiU?.email,
+            avatar: hostU?.avatar || apiU?.avatar,
+          }
+        }
+      }
+      if (Object.keys(merged).length > 0) {
+        setLocalUsers((prev) => ({ ...prev, ...merged }))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [open, adminIds, userMap])
+
   async function handlePickUsers() {
-    const picked = await pickDooTaskUsers({ selected: adminIds, max: 10 })
-    if (!picked) {
+    const res = await pickDooTaskUsers({
+      selected: adminIds,
+      max: 10,
+      title: t('selectUsers'),
+    })
+    if (res.status === 'cancelled') return
+    if (res.status === 'unsupported') {
       await showToast(
         'info',
         locale === 'zh'
@@ -46,10 +96,12 @@ export function SettingsDrawer({
       )
       return
     }
-    setAdminIds(picked.map((u) => u.userid))
-    const nextMap = { ...localUsers }
-    for (const u of picked) nextMap[u.userid] = u
-    setLocalUsers(nextMap)
+    setAdminIds(res.users.map((u) => u.userid))
+    setLocalUsers((prev) => {
+      const nextMap = { ...prev }
+      for (const u of res.users) nextMap[u.userid] = u
+      return nextMap
+    })
   }
 
   async function handleSave(initBot = false) {
@@ -100,7 +152,7 @@ export function SettingsDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="wh-btn wh-btn-secondary"
+            className="wh-btn wh-btn-secondary h-10 px-4 text-sm md:h-8 md:text-[13px]"
           >
             {t('cancel')}
           </button>
@@ -108,7 +160,7 @@ export function SettingsDrawer({
             type="button"
             disabled={saving}
             onClick={() => void handleSave(false)}
-            className="wh-btn wh-btn-primary min-w-[84px]"
+            className="wh-btn wh-btn-primary h-10 min-w-[84px] px-4 text-sm md:h-8 md:text-[13px]"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t('save')}
           </button>
@@ -138,7 +190,7 @@ export function SettingsDrawer({
                 type="button"
                 disabled={initingBot}
                 onClick={() => void handleSave(true)}
-                className="wh-btn wh-btn-secondary text-xs"
+                className="wh-btn wh-btn-secondary shrink-0 whitespace-nowrap text-xs"
               >
                 {initingBot ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -190,40 +242,58 @@ export function SettingsDrawer({
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-text-2">
-                {t('alertAdminsLabel')}
-              </label>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-text-2">
+              {t('alertAdminsLabel')}
+            </label>
+            <div className="flex items-start gap-2">
+              <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-[10px] bg-fill px-2.5 py-1.5 md:min-h-8 md:rounded-[8px] md:py-1">
+                {adminIds.length > 0 ? (
+                  adminIds.map((uid) => {
+                    const u = localUsers[uid] || userMap[uid]
+                    return (
+                      <span
+                        key={uid}
+                        className="inline-flex max-w-full items-center gap-0.5 rounded-full bg-block py-0.5 pl-1 pr-1.5 shadow-xs"
+                      >
+                        <UserChip
+                          userid={uid}
+                          name={u?.nickname || `用户#${uid}`}
+                          avatar={u?.avatar}
+                          size="xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAdminIds((prev) =>
+                              prev.filter((id) => id !== uid),
+                            )
+                          }
+                          className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-text-3 transition-colors hover:bg-fill hover:text-foreground"
+                          aria-label={
+                            locale === 'zh' ? '移除成员' : 'Remove user'
+                          }
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    )
+                  })
+                ) : (
+                  <span className="truncate text-sm text-text-3 md:text-[13px]">
+                    {t('noUsersSelected')}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => void handlePickUsers()}
-                className="wh-btn wh-btn-secondary text-xs"
+                className="wh-btn wh-btn-secondary shrink-0 whitespace-nowrap"
               >
-                <Users className="h-3.5 w-3.5" />
+                <Users className="h-3.5 w-3.5 shrink-0" />
                 <span>{t('selectUsers')}</span>
               </button>
             </div>
-            {adminIds.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {adminIds.map((uid) => {
-                  const u = localUsers[uid] || userMap[uid]
-                  return (
-                    <span
-                      key={uid}
-                      className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-1"
-                    >
-                      <UserChip
-                        userid={uid}
-                        name={u?.nickname || `用户#${uid}`}
-                        avatar={u?.avatar}
-                        size="xs"
-                      />
-                    </span>
-                  )
-                })}
-              </div>
-            )}
           </div>
         </div>
       </div>

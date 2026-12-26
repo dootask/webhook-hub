@@ -9,7 +9,7 @@ import { RuleEditorDrawer } from '#/components/RuleEditorDrawer'
 import { SettingsDrawer } from '#/components/SettingsDrawer'
 import { SimulatorModal } from '#/components/SimulatorModal'
 import { apiRequest } from '#/lib/api-client'
-import { showToast, useDooTask } from '#/lib/dootask'
+import { fetchDooTaskUsersSafe, showToast, useDooTask } from '#/lib/dootask'
 import { useI18n } from '#/lib/i18n'
 import type {
   AlertSettings,
@@ -109,12 +109,32 @@ export function WebhookHubApp() {
         ]),
       ).filter((id) => id > 0)
       if (uids.length > 0) {
-        apiRequest<{ users: Record<number, UserLite> }>('/users/resolve', {
-          method: 'POST',
-          json: { userIds: uids },
+        void Promise.all([
+          apiRequest<{ users: Record<number, UserLite> }>('/users/resolve', {
+            method: 'POST',
+            json: { userIds: uids },
+          })
+            .then((r) => r.users ?? {})
+            .catch(() => ({}) as Record<number, UserLite>),
+          fetchDooTaskUsersSafe(uids),
+        ]).then(([apiUsers, hostUsers]) => {
+          const merged: Record<number, UserLite> = {}
+          for (const uid of uids) {
+            const apiU = apiUsers[uid]
+            const hostU = hostUsers[uid]
+            if (apiU || hostU) {
+              merged[uid] = {
+                userid: uid,
+                nickname: hostU?.nickname || apiU?.nickname || `用户#${uid}`,
+                email: hostU?.email || apiU?.email,
+                avatar: hostU?.avatar || apiU?.avatar,
+              }
+            }
+          }
+          if (Object.keys(merged).length > 0) {
+            setUserMap((prev) => ({ ...prev, ...merged }))
+          }
         })
-          .then((r) => setUserMap((prev) => ({ ...prev, ...r.users })))
-          .catch(() => {})
       }
 
       await fetchDeliveries()

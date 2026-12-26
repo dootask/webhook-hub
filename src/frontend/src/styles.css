@@ -368,28 +368,35 @@
     padding-left: 34px;
   }
 
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='time'],
   input[type='date'].wh-input,
-  input[type='datetime-local'].wh-input {
+  input[type='datetime-local'].wh-input,
+  input[type='time'].wh-input {
     -webkit-appearance: none;
     appearance: none;
     display: flex;
     align-items: center;
-    box-sizing: border-box;
     width: 100%;
     inline-size: 100%;
     min-width: 0;
     max-width: 100%;
+    box-sizing: border-box;
+    line-height: 1.25;
     padding-top: 0;
     padding-bottom: 0;
     text-align: left;
   }
 
-  input[type='date'].wh-input::-webkit-date-and-time-value,
-  input[type='datetime-local'].wh-input::-webkit-date-and-time-value {
-    display: flex;
-    align-items: center;
+  input[type='date']::-webkit-date-and-time-value,
+  input[type='datetime-local']::-webkit-date-and-time-value,
+  input[type='time']::-webkit-date-and-time-value {
     text-align: left;
     margin: 0;
+    display: flex;
+    align-items: center;
+    height: 100%;
     min-height: 100%;
   }
 
@@ -432,9 +439,9 @@
     justify-content: center;
     gap: 6px;
     height: 40px;
-    padding: 0 14px;
+    padding: 0 16px;
     border-radius: 10px;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 500;
     border: 0;
     white-space: nowrap;
@@ -445,7 +452,7 @@
   @media (min-width: 768px) {
     .wh-btn {
       height: 32px;
-      padding: 0 12px;
+      padding: 0 16px;
       border-radius: 8px;
       font-size: 13px;
     }

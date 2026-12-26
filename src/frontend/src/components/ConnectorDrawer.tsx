@@ -281,7 +281,7 @@ export function ConnectorDrawer({
                 <button
                   type="button"
                   onClick={() => void handleDeleteConnector()}
-                  className="wh-btn wh-btn-danger"
+                  className="wh-btn wh-btn-danger h-10 px-4 text-sm md:h-8 md:text-[13px]"
                 >
                   <Trash2 className="h-4 w-4" />
                   <span>{t('delete')}</span>
@@ -292,7 +292,7 @@ export function ConnectorDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="wh-btn wh-btn-secondary"
+                className="wh-btn wh-btn-secondary h-10 px-4 text-sm md:h-8 md:text-[13px]"
               >
                 {t('close')}
               </button>
@@ -301,7 +301,7 @@ export function ConnectorDrawer({
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSave()}
-                  className="wh-btn wh-btn-primary min-w-[84px]"
+                  className="wh-btn wh-btn-primary h-10 min-w-[84px] px-4 text-sm md:h-8 md:text-[13px]"
                 >
                   {saving ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

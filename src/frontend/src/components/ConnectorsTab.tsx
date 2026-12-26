@@ -87,23 +87,23 @@ export function ConnectorsTab({
   return (
     <div className="space-y-4">
       {/* 搜索 + 平台胶囊筛选 */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="relative w-full md:w-72">
+      <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="relative w-full md:w-72 md:shrink-0">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-3" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('searchConnectors')}
-            className="wh-input with-icon md:rounded-full"
+            className="wh-input with-icon h-9 md:h-8 md:rounded-full"
           />
         </div>
 
-        <div className="wh-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setProviderFilter('all')}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors md:h-8 ${
               providerFilter === 'all'
                 ? 'bg-primary-soft text-primary-text'
                 : 'bg-fill text-text-2 wh-hover-fill'
@@ -116,7 +116,7 @@ export function ConnectorsTab({
               key={p.id}
               type="button"
               onClick={() => setProviderFilter(p.id)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors md:h-8 ${
                 providerFilter === p.id
                   ? 'bg-primary-soft text-primary-text'
                   : 'bg-fill text-text-2 wh-hover-fill'
@@ -352,7 +352,7 @@ export function ConnectorsTab({
                     <button
                       type="button"
                       onClick={() => void handleCopyUrl(c)}
-                      className="wh-btn wh-btn-secondary flex-1 text-xs"
+                      className="wh-btn wh-btn-secondary h-10 flex-1 px-3 text-sm"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       <span>URL</span>
@@ -361,7 +361,7 @@ export function ConnectorsTab({
                       <button
                         type="button"
                         onClick={() => onOpenSimulator(c)}
-                        className="wh-btn wh-btn-secondary flex-1 text-xs"
+                        className="wh-btn wh-btn-secondary h-10 flex-1 px-3 text-sm"
                       >
                         <Play className="h-3.5 w-3.5 text-primary-text" />
                         <span>{t('testEvent')}</span>
@@ -370,7 +370,7 @@ export function ConnectorsTab({
                     <button
                       type="button"
                       onClick={() => onOpenConnector(c)}
-                      className="wh-btn wh-btn-primary flex-1 text-xs"
+                      className="wh-btn wh-btn-primary h-10 flex-1 px-3 text-sm"
                     >
                       <Settings2 className="h-3.5 w-3.5" />
                       <span>{t('manageRules')}</span>

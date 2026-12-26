@@ -1363,3 +1363,12 @@ test "overview trend7d produces 7 distinct real UTC dates (never 1970) and accur
   }
   assert_eq(seeded_sum, 8)
 }
+
+///|
+test "plain_text_to_task_html escapes HTML and wraps lines in paragraph tags" {
+  assert_eq(plain_text_to_task_html("   "), "")
+  assert_eq(
+    plain_text_to_task_html("Line 1 <script>&\"'\"\r\n\r\nLine 3"),
+    "<p>Line 1 &lt;script&gt;&amp;&quot;&#39;&quot;</p><p><br></p><p>Line 3</p>",
+  )
+}

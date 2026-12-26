@@ -1,10 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, ChevronDown, ChevronUp, Eye, Loader2, Plus, Trash2, Users } from 'lucide-react'
+import {
+  Bot,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Loader2,
+  Plus,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
 import { AppDrawer } from '#/components/ui/AppDrawer'
 import { AppSelect } from '#/components/ui/AppSelect'
 import { UserChip } from '#/components/UserChip'
 import { apiRequest } from '#/lib/api-client'
-import { pickDooTaskUsers, showToast } from '#/lib/dootask'
+import {
+  fetchDooTaskUsersSafe,
+  pickDooTaskGroup,
+  pickDooTaskUsers,
+  showToast,
+  useDooTask,
+} from '#/lib/dootask'
 import { useI18n } from '#/lib/i18n'
 import { PROVIDER_TEMPLATES } from '#/lib/providers'
 import {
@@ -58,6 +74,7 @@ export function RuleEditorDrawer({
   onSaved: () => void
 }) {
   const { t, locale } = useI18n()
+  const { hosted } = useDooTask()
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState('')
   const [priority, setPriority] = useState(10)
@@ -79,6 +96,9 @@ export function RuleEditorDrawer({
   const [targetType, setTargetType] = useState<'user' | 'group'>('group')
   const [targetUserIds, setTargetUserIds] = useState<Array<number>>([])
   const [targetDialogId, setTargetDialogId] = useState<string>('')
+  const [targetDialogName, setTargetDialogName] = useState<string>('')
+  const [nativeGroupPickerFallback, setNativeGroupPickerFallback] =
+    useState(false)
   const [msgTitle, setMsgTitle] = useState('')
   const [msgBody, setMsgBody] = useState('')
 
@@ -184,6 +204,7 @@ export function RuleEditorDrawer({
       setTargetDialogId(
         msgAct?.targetDialogId ? String(msgAct.targetDialogId) : '',
       )
+      setTargetDialogName(msgAct?.targetDialogName ?? '')
       setMsgTitle(msgAct?.titleTemplate || tpl.defaultTitleTemplate)
       setMsgBody(msgAct?.bodyTemplate || tpl.defaultBodyTemplate)
 
@@ -227,6 +248,7 @@ export function RuleEditorDrawer({
       setTargetType('group')
       setTargetUserIds([])
       setTargetDialogId('')
+      setTargetDialogName('')
       setMsgTitle(tpl.defaultTitleTemplate)
       setMsgBody(tpl.defaultBodyTemplate)
 
@@ -247,6 +269,7 @@ export function RuleEditorDrawer({
     }
     setNameError('')
     setOutboundUrlError('')
+    setNativeGroupPickerFallback(false)
 
     void Promise.all([
       apiRequest<{ items: Array<DooTaskDialogLite> }>('/dialogs').catch(() => ({
@@ -261,9 +284,95 @@ export function RuleEditorDrawer({
     })
   }, [open, connector, rule])
 
+  useEffect(() => {
+    if (!open || targetUserIds.length === 0) return
+    const missing = targetUserIds.filter((uid) => {
+      const existing = localUsers[uid] || userMap[uid]
+      return !existing || !existing.avatar
+    })
+    if (missing.length === 0) return
+
+    let cancelled = false
+    void Promise.all([
+      fetchDooTaskUsersSafe(missing),
+      apiRequest<{ users: Record<number, UserLite> }>('/users/resolve', {
+        method: 'POST',
+        json: { userIds: missing },
+      })
+        .then((r) => r.users ?? {})
+        .catch(() => ({}) as Record<number, UserLite>),
+    ]).then(([hostUsers, apiUsers]) => {
+      if (cancelled) return
+      const merged: Record<number, UserLite> = {}
+      for (const uid of missing) {
+        const apiU = apiUsers[uid]
+        const hostU = hostUsers[uid]
+        if (apiU || hostU) {
+          merged[uid] = {
+            userid: uid,
+            nickname: hostU?.nickname || apiU?.nickname || `用户#${uid}`,
+            email: hostU?.email || apiU?.email,
+            avatar: hostU?.avatar || apiU?.avatar,
+          }
+        }
+      }
+      if (Object.keys(merged).length > 0) {
+        setLocalUsers((prev) => ({ ...prev, ...merged }))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [open, targetUserIds, userMap])
+
+  async function handlePickGroup() {
+    const currentId = targetDialogId ? Number.parseInt(targetDialogId, 10) : 0
+    const res = await pickDooTaskGroup({
+      selected: currentId > 0 ? [currentId] : [],
+      title: t('selectGroup'),
+    })
+    if (res.status === 'cancelled') return
+    if (res.status === 'unsupported') {
+      setNativeGroupPickerFallback(true)
+      await showToast(
+        'info',
+        locale === 'zh'
+          ? '请在 DooTask 客户端内使用原生群组选择器，已切换为下拉选择'
+          : 'Native group picker unavailable; switched to dropdown',
+      )
+      return
+    }
+    if (res.groupId && res.groupId > 0) {
+      const nextId = res.groupId
+      setTargetDialogId(String(nextId))
+      const matched = groups.find((g) => g.id === nextId)
+      if (matched) {
+        setTargetDialogName(matched.name)
+      } else {
+        setTargetDialogName('')
+        void apiRequest<{ items: Array<DooTaskDialogLite> }>('/dialogs')
+          .then((dlgRes) => {
+            const items = dlgRes.items ?? []
+            setGroups(items)
+            const found = items.find((g) => g.id === nextId)
+            if (found) setTargetDialogName(found.name)
+          })
+          .catch(() => {})
+      }
+    } else {
+      setTargetDialogId('')
+      setTargetDialogName('')
+    }
+  }
+
   async function handlePickUsers() {
-    const picked = await pickDooTaskUsers({ selected: targetUserIds, max: 20 })
-    if (!picked) {
+    const res = await pickDooTaskUsers({
+      selected: targetUserIds,
+      max: 20,
+      title: t('selectUsers'),
+    })
+    if (res.status === 'cancelled') return
+    if (res.status === 'unsupported') {
       await showToast(
         'info',
         locale === 'zh'
@@ -272,10 +381,12 @@ export function RuleEditorDrawer({
       )
       return
     }
-    setTargetUserIds(picked.map((u) => u.userid))
-    const next = { ...localUsers }
-    for (const u of picked) next[u.userid] = u
-    setLocalUsers(next)
+    setTargetUserIds(res.users.map((u) => u.userid))
+    setLocalUsers((prev) => {
+      const next = { ...prev }
+      for (const u of res.users) next[u.userid] = u
+      return next
+    })
   }
 
   function addCondition() {
@@ -363,7 +474,9 @@ export function RuleEditorDrawer({
         targetUserIds,
         targetDialogId: targetType === 'group' ? dlgIdNum : null,
         targetDialogName:
-          targetType === 'group' ? matchedGroup?.name : undefined,
+          targetType === 'group'
+            ? matchedGroup?.name || targetDialogName || undefined
+            : undefined,
         titleTemplate: msgTitle,
         bodyTemplate: msgBody,
       })
@@ -473,11 +586,30 @@ export function RuleEditorDrawer({
     { value: 'custom', label: t('dedupCustom') },
   ]
 
+  const selectedGroupId = targetDialogId
+    ? Number.parseInt(targetDialogId, 10)
+    : 0
+  const matchedGroup =
+    selectedGroupId > 0
+      ? groups.find((g) => g.id === selectedGroupId)
+      : undefined
+  const displayGroupName =
+    matchedGroup?.name ||
+    targetDialogName ||
+    (selectedGroupId > 0
+      ? locale === 'zh'
+        ? `群组 #${selectedGroupId}`
+        : `Group #${selectedGroupId}`
+      : '')
+
   const groupOptions = [
     {
       value: '',
       label: locale === 'zh' ? '请选择 DooTask 群组...' : 'Select group...',
     },
+    ...(selectedGroupId > 0 && !matchedGroup
+      ? [{ value: String(selectedGroupId), label: displayGroupName }]
+      : []),
     ...groups.map((g) => ({
       value: String(g.id),
       label: `${g.name}${g.people ? ` (${g.people}人)` : ''}`,
@@ -511,7 +643,7 @@ export function RuleEditorDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="wh-btn wh-btn-secondary"
+            className="wh-btn wh-btn-secondary h-10 px-4 text-sm md:h-8 md:text-[13px]"
           >
             {t('cancel')}
           </button>
@@ -519,7 +651,7 @@ export function RuleEditorDrawer({
             type="button"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="wh-btn wh-btn-primary min-w-[84px]"
+            className="wh-btn wh-btn-primary h-10 min-w-[84px] px-4 text-sm md:h-8 md:text-[13px]"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t('save')}
           </button>
@@ -619,7 +751,7 @@ export function RuleEditorDrawer({
             {conditions.map((cond, idx) => (
               <div
                 key={idx}
-                className="grid grid-cols-1 gap-2 rounded-xl bg-fill-subtle p-2.5 md:grid-cols-12"
+                className="grid grid-cols-1 gap-2 rounded-xl bg-fill-subtle p-2.5 md:grid-cols-[minmax(0,1fr)_minmax(156px,auto)_minmax(0,1fr)_auto] md:items-center"
               >
                 <input
                   type="text"
@@ -628,9 +760,9 @@ export function RuleEditorDrawer({
                     updateCondition(idx, { path: e.target.value })
                   }
                   placeholder="branch / severity / title"
-                  className="wh-input md:col-span-4"
+                  className="wh-input min-w-0"
                 />
-                <div className="md:col-span-3">
+                <div className="min-w-0">
                   <AppSelect
                     value={cond.operator}
                     onValueChange={(v) =>
@@ -648,9 +780,9 @@ export function RuleEditorDrawer({
                     updateCondition(idx, { value: e.target.value })
                   }
                   placeholder="main / critical"
-                  className="wh-input md:col-span-4"
+                  className="wh-input min-w-0"
                 />
-                <div className="flex justify-end md:col-span-1">
+                <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => removeCondition(idx)}
@@ -735,8 +867,8 @@ export function RuleEditorDrawer({
 
             {quietHoursEnabled && (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
+                <div className="grid min-w-0 grid-cols-2 gap-3">
+                  <div className="min-w-0 space-y-1">
                     <label className="block text-xs text-text-3">
                       {t('quietStartLabel')}
                     </label>
@@ -747,7 +879,7 @@ export function RuleEditorDrawer({
                       className="wh-input"
                     />
                   </div>
-                  <div className="space-y-1">
+                  <div className="min-w-0 space-y-1">
                     <label className="block text-xs text-text-3">
                       {t('quietEndLabel')}
                     </label>
@@ -819,15 +951,93 @@ export function RuleEditorDrawer({
               </div>
 
               {targetType === 'group' ? (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-text-2">
                     {t('selectGroup')}
                   </label>
-                  <AppSelect
-                    value={targetDialogId}
-                    onValueChange={setTargetDialogId}
-                    options={groupOptions}
-                  />
+                  {hosted && !nativeGroupPickerFallback ? (
+                    <div className="flex items-start gap-2">
+                      <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-[10px] bg-fill px-2.5 py-1.5 md:min-h-8 md:rounded-[8px] md:py-1">
+                        {selectedGroupId > 0 ? (
+                          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-block py-0.5 pl-1.5 pr-1.5 text-xs font-medium text-foreground shadow-xs">
+                            {matchedGroup?.avatar ? (
+                              <img
+                                src={matchedGroup.avatar}
+                                alt={displayGroupName}
+                                className="h-4 w-4 shrink-0 rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-text">
+                                <Users className="h-2.5 w-2.5" />
+                              </span>
+                            )}
+                            <span className="truncate">{displayGroupName}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetDialogId('')
+                                setTargetDialogName('')
+                              }}
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-text-3 transition-colors hover:bg-fill hover:text-foreground"
+                              aria-label={
+                                locale === 'zh' ? '清除群组' : 'Clear group'
+                              }
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="truncate text-sm text-text-3 md:text-[13px]">
+                            {t('noGroupSelected')}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handlePickGroup()}
+                        className="wh-btn wh-btn-secondary shrink-0 whitespace-nowrap"
+                      >
+                        <Users className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t('selectGroupBtn')}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <AppSelect
+                        value={targetDialogId}
+                        onValueChange={(val) => {
+                          setTargetDialogId(val)
+                          const idNum = val ? Number.parseInt(val, 10) : 0
+                          const found = groups.find((g) => g.id === idNum)
+                          setTargetDialogName(found?.name ?? '')
+                        }}
+                        options={groupOptions}
+                      />
+                      {selectedGroupId > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-fill py-0.5 pl-1.5 pr-1.5 text-xs font-medium text-foreground">
+                            <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-text">
+                              <Users className="h-2.5 w-2.5" />
+                            </span>
+                            <span className="truncate">{displayGroupName}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetDialogId('')
+                                setTargetDialogName('')
+                              }}
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-text-3 transition-colors hover:bg-fill-hover hover:text-foreground"
+                              aria-label={
+                                locale === 'zh' ? '清除群组' : 'Clear group'
+                              }
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <p className="text-[11px] text-text-3">
                     {locale === 'zh'
                       ? '保存规则时会自动尝试将「集成助手」机器人拉入所选群组。'
@@ -835,40 +1045,58 @@ export function RuleEditorDrawer({
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-text-2">
-                      {t('selectUsers')}
-                    </label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-text-2">
+                    {t('selectUsers')}
+                  </label>
+                  <div className="flex items-start gap-2">
+                    <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-[10px] bg-fill px-2.5 py-1.5 md:min-h-8 md:rounded-[8px] md:py-1">
+                      {targetUserIds.length > 0 ? (
+                        targetUserIds.map((uid) => {
+                          const u = localUsers[uid] || userMap[uid]
+                          return (
+                            <span
+                              key={uid}
+                              className="inline-flex max-w-full items-center gap-0.5 rounded-full bg-block py-0.5 pl-1 pr-1.5 shadow-xs"
+                            >
+                              <UserChip
+                                userid={uid}
+                                name={u?.nickname || `用户#${uid}`}
+                                avatar={u?.avatar}
+                                size="xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTargetUserIds((prev) =>
+                                    prev.filter((id) => id !== uid),
+                                  )
+                                }
+                                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-text-3 transition-colors hover:bg-fill hover:text-foreground"
+                                aria-label={
+                                  locale === 'zh' ? '移除成员' : 'Remove user'
+                                }
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          )
+                        })
+                      ) : (
+                        <span className="truncate text-sm text-text-3 md:text-[13px]">
+                          {t('noUsersSelected')}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => void handlePickUsers()}
-                      className="wh-btn wh-btn-secondary text-xs"
+                      className="wh-btn wh-btn-secondary shrink-0 whitespace-nowrap"
                     >
-                      <Users className="h-3.5 w-3.5" />
+                      <Users className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('selectUsers')}</span>
                     </button>
                   </div>
-                  {targetUserIds.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {targetUserIds.map((uid) => {
-                        const u = localUsers[uid] || userMap[uid]
-                        return (
-                          <span
-                            key={uid}
-                            className="inline-flex items-center rounded-full bg-fill px-2 py-1"
-                          >
-                            <UserChip
-                              userid={uid}
-                              name={u?.nickname || `用户#${uid}`}
-                              avatar={u?.avatar}
-                              size="xs"
-                            />
-                          </span>
-                        )
-                      })}
-                    </div>
-                  )}
                 </div>
               )}
 

@@ -245,32 +245,127 @@ export async function openUserCardSafe(userid: number): Promise<void> {
   }
 }
 
+function isCancelledError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as { code?: string; message?: string }
+  return e.code === 'cancelled' || e.message === 'cancelled'
+}
+
+export function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * Convert plain text lines into safe DooTask task description HTML paragraphs (`<p>...</p>`).
+ * Never passes raw `\n` directly to `addTask`.
+ */
+export function plainTextToTaskHtml(text: string): string {
+  const normalized = text.replace(/\r\n?/g, '\n')
+  if (!normalized.trim()) return ''
+  return normalized
+    .split('\n')
+    .map((line) => (line === '' ? '<p><br></p>' : `<p>${escapeHtmlText(line)}</p>`))
+    .join('')
+}
+
+export async function fetchDooTaskUsersSafe(
+  ids: Array<number>,
+): Promise<Record<number, UserLite>> {
+  const uniqueIds = Array.from(
+    new Set(ids.map((id) => Number(id)).filter((n) => Number.isFinite(n) && n > 0)),
+  )
+  if (uniqueIds.length === 0) return {}
+  const tools = await getHostedTools()
+  if (!tools) return {}
+  try {
+    const profiles = await tools.fetchUsers(uniqueIds)
+    const map: Record<number, UserLite> = {}
+    for (const u of profiles) {
+      const uid = Number(u.userid)
+      if (!uid || uid <= 0) continue
+      map[uid] = {
+        userid: uid,
+        nickname: u.nickname || `用户#${uid}`,
+        email: u.email,
+        avatar: u.userimg || undefined,
+      }
+    }
+    return map
+  } catch {
+    return {}
+  }
+}
+
+export type PickUsersResult =
+  | { status: 'ok'; users: Array<UserLite> }
+  | { status: 'cancelled' }
+  | { status: 'unsupported' }
+
 export async function pickDooTaskUsers(options?: {
   selected?: Array<number>
   max?: number
-}): Promise<Array<UserLite> | null> {
+  title?: string
+}): Promise<PickUsersResult> {
   const tools = await getHostedTools()
-  if (!tools) return null
+  if (!tools) return { status: 'unsupported' }
   try {
     const res = await tools.selectUsers({
       selected: options?.selected,
       max: options?.max,
+      title: options?.title,
     })
     const ids = (res.users ?? []).map((id) => Number(id)).filter((n) => n > 0)
-    if (ids.length === 0) return []
-    const profiles = await tools.fetchUsers(ids).catch(() => [])
-    const map = new Map(profiles.map((u) => [Number(u.userid), u]))
-    return ids.map((id) => {
-      const u = map.get(id)
-      return {
-        userid: id,
-        nickname: u?.nickname || `用户#${id}`,
-        email: u?.email,
-        avatar: u?.userimg,
-      }
+    if (ids.length === 0) return { status: 'ok', users: [] }
+    const map = await fetchDooTaskUsersSafe(ids)
+    return {
+      status: 'ok',
+      users: ids.map((id) => {
+        const u = map[id]
+        return {
+          userid: id,
+          nickname: u?.nickname || `用户#${id}`,
+          email: u?.email,
+          avatar: u?.avatar,
+        }
+      }),
+    }
+  } catch (err) {
+    if (isCancelledError(err)) return { status: 'cancelled' }
+    return { status: 'unsupported' }
+  }
+}
+
+export type PickGroupResult =
+  | { status: 'ok'; groupId: number | null }
+  | { status: 'cancelled' }
+  | { status: 'unsupported' }
+
+export async function pickDooTaskGroup(options?: {
+  selected?: Array<number>
+  title?: string
+}): Promise<PickGroupResult> {
+  const tools = await getHostedTools()
+  if (!tools) return { status: 'unsupported' }
+  try {
+    const res = await tools.selectUsers({
+      includeGroups: true,
+      onlyGroups: true,
+      max: 1,
+      selected: options?.selected,
+      title: options?.title,
     })
-  } catch {
-    return null
+    const groupIds = (res.groups ?? [])
+      .map((id) => Number(id))
+      .filter((n) => Number.isFinite(n) && n > 0)
+    return { status: 'ok', groupId: groupIds[0] ?? null }
+  } catch (err) {
+    if (isCancelledError(err)) return { status: 'cancelled' }
+    return { status: 'unsupported' }
   }
 }
 
@@ -283,7 +378,7 @@ export async function openDooTaskAddTask(params: {
   try {
     await tools.addTask({
       name: params.name,
-      content: params.content,
+      content: plainTextToTaskHtml(params.content),
     })
     return 'opened'
   } catch {

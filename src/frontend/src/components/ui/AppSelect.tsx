@@ -38,9 +38,9 @@ export function AppSelect({
     >
       <RadixSelect.Trigger
         id={id}
-        className={`wh-input flex items-center justify-between gap-2 text-left ${className}`}
+        className={`wh-input flex items-center justify-between gap-2 whitespace-nowrap text-left ${className}`}
       >
-        <span className="truncate">
+        <span className="min-w-0 truncate">
           <RadixSelect.Value placeholder={placeholder} />
         </span>
         <RadixSelect.Icon className="shrink-0 text-text-3">

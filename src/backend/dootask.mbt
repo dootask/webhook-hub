@@ -255,6 +255,38 @@ pub async fn AppState::send_bot_card_to_group(
 }
 
 ///|
+/// Convert plain text lines into safe HTML paragraphs (`<p>...</p>`) for DooTask task descriptions.
+pub fn plain_text_to_task_html(text : String) -> String {
+  if text.trim().to_owned() == "" {
+    return ""
+  }
+  let normalized = text
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+  let buf = StringBuilder()
+  for line_view in normalized.split("\n") {
+    let line = line_view.to_owned()
+    if line == "" {
+      buf.write_string("<p><br></p>")
+    } else {
+      buf.write_string("<p>")
+      for ch in line {
+        match ch {
+          '&' => buf.write_string("&amp;")
+          '<' => buf.write_string("&lt;")
+          '>' => buf.write_string("&gt;")
+          '"' => buf.write_string("&quot;")
+          '\'' => buf.write_string("&#39;")
+          _ => buf.write_char(ch)
+        }
+      }
+      buf.write_string("</p>")
+    }
+  }
+  buf.to_string()
+}
+
+///|
 pub async fn AppState::create_dootask_task(
   self : AppState,
   project_id : Int32,
@@ -262,8 +294,9 @@ pub async fn AppState::create_dootask_task(
   content : String,
   operator_token~ : String? = None,
 ) -> (Bool, Int32?, String?) {
+  let html_content = plain_text_to_task_html(content)
   if self.task_hook is Some(hook) {
-    return hook(project_id, name, content)
+    return hook(project_id, name, html_content)
   }
   let bot_tok = (self.store.get_bot_config() catch {
     _ => { userid: None, token: None, name: DEFAULT_BOT_NAME }
@@ -284,7 +317,12 @@ pub async fn AppState::create_dootask_task(
       )
   }
   let client = make_dootask_client(self.config, tok)
-  let created = @plugin_kit.create_task(client, project_id, name, content~) catch {
+  let created = @plugin_kit.create_task(
+    client,
+    project_id,
+    name,
+    content=html_content,
+  ) catch {
     err =>
       return (
         false,

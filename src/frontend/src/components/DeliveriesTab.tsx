@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   Download,
-  Filter,
   Loader2,
   RefreshCw,
   Search,
@@ -53,7 +52,6 @@ export function DeliveriesTab({
   onRefresh: () => void
 }) {
   const { t, locale } = useI18n()
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 
   const activeFilterCount =
@@ -117,103 +115,78 @@ export function DeliveriesTab({
 
   return (
     <div className="space-y-4">
-      {/* 筛选栏：桌面一行，手机收成「筛选」按钮 */}
-      <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 md:w-64">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-3" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => onFilterChange({ query: e.target.value })}
-              placeholder={t('searchLogs')}
-              className="wh-input with-icon md:rounded-full"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMobileFilterOpen((v) => !v)}
-            className="wh-btn wh-btn-secondary md:hidden"
-          >
-            <Filter className="h-4 w-4" />
-            <span>
-              {t('filter')}
-              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-            </span>
-          </button>
+      {/* 筛选栏：移动端搜索框独占首行、筛选与操作按钮折行等高（h-9 md:h-8） */}
+      <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="relative w-full md:w-64 md:shrink-0">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-3" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => onFilterChange({ query: e.target.value })}
+            placeholder={t('searchLogs')}
+            className="wh-input with-icon h-9 md:h-8 md:rounded-full"
+          />
         </div>
 
-        <div
-          className={`${
-            mobileFilterOpen ? 'flex' : 'hidden'
-          } flex-col gap-2 md:flex md:flex-row md:items-center`}
-        >
-          <div className="w-full md:w-44">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-[148px] flex-1 sm:flex-none md:w-48">
             <AppSelect
               value={connectorId}
-              onValueChange={(v) => {
-                onFilterChange({ connectorId: v })
-                setMobileFilterOpen(false)
-              }}
+              onValueChange={(v) => onFilterChange({ connectorId: v })}
               options={connectorOptions}
+              className="h-9 text-sm md:h-8 md:text-[13px]"
             />
           </div>
-          <div className="w-full md:w-36">
+          <div className="min-w-[128px] flex-1 sm:flex-none md:w-auto md:min-w-[136px]">
             <AppSelect
               value={status}
-              onValueChange={(v) => {
-                onFilterChange({ status: v })
-                setMobileFilterOpen(false)
-              }}
+              onValueChange={(v) => onFilterChange({ status: v })}
               options={statusOptions}
+              className="h-9 text-sm md:h-8 md:text-[13px]"
             />
           </div>
           {activeFilterCount > 0 && (
             <button
               type="button"
-              onClick={() => {
+              onClick={() =>
                 onFilterChange({ connectorId: 'all', status: 'all', query: '' })
-                setMobileFilterOpen(false)
-              }}
-              className="wh-btn wh-btn-secondary text-xs"
+              }
+              className="wh-btn wh-btn-secondary h-9 shrink-0 whitespace-nowrap px-3 text-sm md:h-8 md:text-[13px]"
             >
               {t('reset')}
             </button>
           )}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="wh-btn wh-btn-secondary wh-btn-icon"
-              aria-label="Refresh"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={() => void handleExportCsv()}
-              className="wh-btn wh-btn-secondary"
-            >
-              {exporting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-              <span>{t('exportCsv')}</span>
-            </button>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => void handleClearLogs()}
-                className="wh-btn wh-btn-danger wh-btn-icon"
-                title={t('clearLogs')}
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="wh-btn wh-btn-secondary wh-btn-icon h-9 w-9 shrink-0 md:h-8 md:w-8"
+            aria-label="Refresh"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void handleExportCsv()}
+            className="wh-btn wh-btn-secondary h-9 shrink-0 whitespace-nowrap px-3 text-sm md:h-8 md:text-[13px]"
+          >
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
             )}
-          </div>
+            <span>{t('exportCsv')}</span>
+          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => void handleClearLogs()}
+              className="wh-btn wh-btn-danger wh-btn-icon h-9 w-9 shrink-0 md:h-8 md:w-8"
+              title={t('clearLogs')}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 
