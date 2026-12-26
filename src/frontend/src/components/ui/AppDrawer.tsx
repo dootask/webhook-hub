@@ -52,7 +52,7 @@ export function AppDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="wh-hover-fill flex h-[var(--capsule-height)] w-[var(--capsule-height)] shrink-0 items-center justify-center rounded-full text-foreground"
+            className="wh-hover-fill flex h-[var(--capsule-height,30px)] w-[var(--capsule-height,30px)] shrink-0 items-center justify-center rounded-full text-foreground"
           >
             <ArrowLeft className="h-5 w-5 md:hidden" />
             <X className="hidden h-5 w-5 md:block" />

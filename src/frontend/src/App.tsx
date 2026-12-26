@@ -283,8 +283,8 @@ export function WebhookHubApp() {
       </header>
 
       {/* 移动端一级页签行（通透无底色、紧凑分段胶囊轨） */}
-      <div className="flex shrink-0 items-center bg-transparent px-4 pb-3 md:hidden">
-        <div className="inline-flex w-full items-center gap-0.5 rounded-xl border border-border/40 bg-muted/80 p-0.5">
+      <div className="shrink-0 bg-transparent px-4 pt-0 pb-3 md:hidden">
+        <div className="flex w-full items-center gap-0.5 rounded-xl border border-border/40 bg-muted/80 p-0.5">
           {navTabs.map((tab) => (
             <button
               key={tab.key}
@@ -307,8 +307,8 @@ export function WebhookHubApp() {
         </div>
       </div>
 
-      {/* 主滚动区：与顶栏底边保持 16px 呼吸间距 */}
-      <main className="wh-safe-bottom min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 md:px-6 md:pt-4">
+      {/* 主滚动区：移动端 pt-0 承接页签栏 12px 下边距，桌面端 md:pt-4 与顶栏底边保持 16px 间距 */}
+      <main className="wh-safe-bottom min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-0 md:px-6 md:pt-4">
         {activeTab === 'overview' && (
           <OverviewTab
             stats={overview}

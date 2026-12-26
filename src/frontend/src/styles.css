@@ -16,13 +16,6 @@
   --safe-area-top: 0px;
   --safe-area-bottom: 0px;
   --overlay-top: 0px;
-  --capsule-top: 12px;
-  --capsule-right: 16px;
-  --capsule-width: 0px;
-  --capsule-height: 32px;
-  --capsule-inset: 16px;
-  --drawer-capsule-top: 16px;
-  --drawer-capsule-inset: 20px;
 
   /* 画布与分层表面（对齐 DooTask tokens.css） */
   --canvas: #f2f3f5;
@@ -246,19 +239,23 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-top: var(--capsule-top);
-    padding-bottom: 10px;
-    padding-left: var(--capsule-right);
-    padding-right: var(--capsule-inset);
-    min-height: calc(var(--capsule-top) + var(--capsule-height) + 10px);
+    background: transparent;
+    border-bottom: none;
+    padding-top: var(--capsule-top, 12px);
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: var(--capsule-inset, 16px);
+    min-height: calc(var(--capsule-top, 12px) + var(--capsule-height, 30px) + 12px);
     flex-shrink: 0;
   }
 
   @media (min-width: 768px) {
     .wh-app-header {
-      padding-left: 24px;
+      padding-top: var(--capsule-top, 12px);
       padding-bottom: 12px;
-      min-height: calc(var(--capsule-top) + var(--capsule-height) + 12px);
+      padding-left: 24px;
+      padding-right: var(--capsule-inset, 24px);
+      min-height: calc(var(--capsule-top, 12px) + var(--capsule-height, 30px) + 12px);
     }
   }
 
@@ -319,21 +316,21 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding-top: var(--capsule-top);
+    padding-top: var(--capsule-top, 12px);
     padding-bottom: 10px;
     padding-left: 12px;
-    padding-right: var(--capsule-inset);
-    min-height: calc(var(--capsule-top) + var(--capsule-height) + 10px);
+    padding-right: var(--capsule-inset, 16px);
+    min-height: calc(var(--capsule-top, 12px) + var(--capsule-height, 30px) + 10px);
     flex-shrink: 0;
   }
 
   @media (min-width: 768px) {
     .wh-drawer-header {
-      padding-top: var(--drawer-capsule-top);
+      padding-top: var(--drawer-capsule-top, 16px);
       padding-bottom: 12px;
       padding-left: 16px;
-      padding-right: var(--drawer-capsule-inset);
-      min-height: calc(var(--drawer-capsule-top) + var(--capsule-height) + 12px);
+      padding-right: var(--drawer-capsule-inset, 20px);
+      min-height: calc(var(--drawer-capsule-top, 16px) + var(--capsule-height, 30px) + 12px);
     }
   }
 
@@ -488,7 +485,7 @@
   /* 顶栏与抽屉标题行内按钮严格对齐宿主胶囊高度与垂直中线 */
   .wh-app-header .wh-btn,
   .wh-drawer-header .wh-btn {
-    height: var(--capsule-height);
+    height: var(--capsule-height, 30px);
     padding: 0 11px;
     border-radius: 8px;
     font-size: 13px;
@@ -496,7 +493,7 @@
 
   .wh-app-header .wh-btn-icon,
   .wh-drawer-header .wh-btn-icon {
-    width: var(--capsule-height);
+    width: var(--capsule-height, 30px);
     padding: 0;
   }
 
