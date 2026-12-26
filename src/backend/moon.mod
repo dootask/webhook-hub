@@ -1,6 +1,6 @@
 name = "dootask/webhook_hub_server"
 
-version = "0.4.1"
+version = "0.4.2"
 
 description = "MoonBit 1.0 Native backend server for DooTask Webhook & DevOps Hub"
 
