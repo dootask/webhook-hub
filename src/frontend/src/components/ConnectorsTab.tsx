@@ -16,15 +16,10 @@ import { TruncatedTitle } from '#/components/TruncatedTitle'
 import { UserChip } from '#/components/UserChip'
 import { confirmAction, copyToClipboard, showToast } from '#/lib/dootask'
 import { useI18n } from '#/lib/i18n'
-import { PROVIDER_LIST } from '#/lib/providers'
+import { PROVIDER_LIST, buildInboundUrl } from '#/lib/providers'
 import type { ConnectorDto, ProviderType, UserLite } from '#/lib/types'
 
-export function buildInboundUrl(slug: string): string {
-  if (typeof window === 'undefined') {
-    return `/apps/webhook-hub/hooks/${slug}`
-  }
-  return `${window.location.origin}/apps/webhook-hub/hooks/${slug}`
-}
+export { buildInboundUrl }
 
 export function ConnectorsTab({
   connectors,

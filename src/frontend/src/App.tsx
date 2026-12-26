@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, Plus, Webhook } from 'lucide-react'
-import { ConnectorDrawer } from '#/components/ConnectorDrawer'
-import { ConnectorsTab } from '#/components/ConnectorsTab'
-import { DeliveriesTab } from '#/components/DeliveriesTab'
-import { DeliveryDetailDrawer } from '#/components/DeliveryDetailDrawer'
 import { OverviewTab } from '#/components/OverviewTab'
-import { RuleEditorDrawer } from '#/components/RuleEditorDrawer'
-import { SettingsDrawer } from '#/components/SettingsDrawer'
-import { SimulatorModal } from '#/components/SimulatorModal'
 import { apiRequest } from '#/lib/api-client'
-import { fetchDooTaskUsersSafe, showToast, useDooTask } from '#/lib/dootask'
+import {
+  fetchDooTaskUsersSafe,
+  getAppTokenSafe,
+  showToast,
+} from '#/lib/dootask'
 import { useI18n } from '#/lib/i18n'
 import type {
   AlertSettings,
@@ -22,11 +19,55 @@ import type {
   UserLite,
 } from '#/lib/types'
 
+const ConnectorsTab = lazy(() =>
+  import('#/components/ConnectorsTab').then((m) => ({
+    default: m.ConnectorsTab,
+  })),
+)
+const DeliveriesTab = lazy(() =>
+  import('#/components/DeliveriesTab').then((m) => ({
+    default: m.DeliveriesTab,
+  })),
+)
+const ConnectorDrawer = lazy(() =>
+  import('#/components/ConnectorDrawer').then((m) => ({
+    default: m.ConnectorDrawer,
+  })),
+)
+const RuleEditorDrawer = lazy(() =>
+  import('#/components/RuleEditorDrawer').then((m) => ({
+    default: m.RuleEditorDrawer,
+  })),
+)
+const DeliveryDetailDrawer = lazy(() =>
+  import('#/components/DeliveryDetailDrawer').then((m) => ({
+    default: m.DeliveryDetailDrawer,
+  })),
+)
+const SettingsDrawer = lazy(() =>
+  import('#/components/SettingsDrawer').then((m) => ({
+    default: m.SettingsDrawer,
+  })),
+)
+const SimulatorModal = lazy(() =>
+  import('#/components/SimulatorModal').then((m) => ({
+    default: m.SimulatorModal,
+  })),
+)
+
 type MainTab = 'overview' | 'connectors' | 'logs'
+
+function TabChunkFallback() {
+  return (
+    <div className="space-y-3">
+      <div className="h-12 animate-pulse rounded-2xl bg-block" />
+      <div className="h-44 animate-pulse rounded-2xl bg-block" />
+    </div>
+  )
+}
 
 export function WebhookHubApp() {
   const { t } = useI18n()
-  const { status: hostStatus } = useDooTask()
 
   const [activeTab, setActiveTab] = useState<MainTab>('overview')
   const [me, setMe] = useState<AuthUser | null>(null)
@@ -39,10 +80,15 @@ export function WebhookHubApp() {
   const [initialLoading, setInitialLoading] = useState(true)
   const hasLoadedRef = useRef(false)
 
-  // Logs filters
+  // Logs filters (mirrored in ref so refreshAll remains stable across filter changes)
   const [logConnectorId, setLogConnectorId] = useState('all')
   const [logStatus, setLogStatus] = useState('all')
   const [logQuery, setLogQuery] = useState('')
+  const logFiltersRef = useRef({
+    connectorId: 'all',
+    status: 'all',
+    query: '',
+  })
 
   // Drawers & modals
   const [connectorDrawerOpen, setConnectorDrawerOpen] = useState(false)
@@ -63,27 +109,79 @@ export function WebhookHubApp() {
     useState<DeliveryRecord | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
+  // One-way mount latches: never fetch lazy drawer/modal chunks on first paint,
+  // and once opened keep mounted so exit animations with frozen content run smoothly.
+  const [everOpened, setEverOpened] = useState({
+    connector: false,
+    rule: false,
+    simulator: false,
+    delivery: false,
+    settings: false,
+  })
+
+  useEffect(() => {
+    if (connectorDrawerOpen && !everOpened.connector) {
+      setEverOpened((p) => ({ ...p, connector: true }))
+    }
+  }, [connectorDrawerOpen, everOpened.connector])
+
+  useEffect(() => {
+    if (ruleEditorState.open && !everOpened.rule) {
+      setEverOpened((p) => ({ ...p, rule: true }))
+    }
+  }, [ruleEditorState.open, everOpened.rule])
+
+  useEffect(() => {
+    if (simulatorConnector && !everOpened.simulator) {
+      setEverOpened((p) => ({ ...p, simulator: true }))
+    }
+  }, [simulatorConnector, everOpened.simulator])
+
+  useEffect(() => {
+    if (selectedDelivery && !everOpened.delivery) {
+      setEverOpened((p) => ({ ...p, delivery: true }))
+    }
+  }, [selectedDelivery, everOpened.delivery])
+
+  useEffect(() => {
+    if (settingsOpen && !everOpened.settings) {
+      setEverOpened((p) => ({ ...p, settings: true }))
+    }
+  }, [settingsOpen, everOpened.settings])
+
   const isAdmin = Boolean(me?.isAdmin)
 
-  const fetchDeliveries = useCallback(
-    async (opts?: { connectorId?: string; status?: string; q?: string }) => {
-      const cid = opts?.connectorId ?? logConnectorId
-      const st = opts?.status ?? logStatus
-      const q = opts?.q ?? logQuery
+  const buildDeliveriesPath = useCallback(
+    (opts?: { connectorId?: string; status?: string; q?: string }) => {
+      const cid = opts?.connectorId ?? logFiltersRef.current.connectorId
+      const st = opts?.status ?? logFiltersRef.current.status
+      const q = opts?.q ?? logFiltersRef.current.query
       const params = new URLSearchParams()
       if (cid && cid !== 'all') params.set('connectorId', cid)
       if (st && st !== 'all') params.set('status', st)
       if (q.trim()) params.set('q', q.trim())
       params.set('limit', '50')
+      return `/deliveries?${params.toString()}`
+    },
+    [],
+  )
 
+  const fetchDeliveries = useCallback(
+    async (opts?: {
+      connectorId?: string
+      status?: string
+      q?: string
+      token?: string | null
+    }) => {
+      const path = buildDeliveriesPath(opts)
       const res = await apiRequest<{
         items: Array<DeliveryRecord>
         total: number
-      }>(`/deliveries?${params.toString()}`)
+      }>(path, opts && 'token' in opts ? { token: opts.token } : undefined)
       setDeliveries(res.items ?? [])
       setDeliveriesTotal(res.total ?? 0)
     },
-    [logConnectorId, logStatus, logQuery],
+    [buildDeliveriesPath],
   )
 
   const refreshAll = useCallback(async () => {
@@ -92,19 +190,30 @@ export function WebhookHubApp() {
       setInitialLoading(true)
     }
     try {
-      const [meRes, ovRes, connRes] = await Promise.all([
-        apiRequest<{ user: AuthUser; settings: AlertSettings }>('/me'),
-        apiRequest<OverviewStats>('/overview'),
-        apiRequest<{ items: Array<ConnectorDto> }>('/connectors'),
+      // Acquire app token once, then fire /me + all core first-screen queries in parallel
+      const token = await getAppTokenSafe()
+      const [meRes, ovRes, connRes, dlvRes] = await Promise.all([
+        apiRequest<{ user: AuthUser; settings: AlertSettings }>('/me', {
+          token,
+        }),
+        apiRequest<OverviewStats>('/overview', { token }),
+        apiRequest<{ items: Array<ConnectorDto> }>('/connectors', { token }),
+        apiRequest<{ items: Array<DeliveryRecord>; total: number }>(
+          buildDeliveriesPath(),
+          { token },
+        ),
       ])
       setMe(meRes.user)
       setSettings(meRes.settings)
       setOverview(ovRes)
       setConnectors(connRes.items ?? [])
+      setDeliveries(dlvRes.items ?? [])
+      setDeliveriesTotal(dlvRes.total ?? 0)
+      hasLoadedRef.current = true
 
       const uids = Array.from(
         new Set([
-          ...connRes.items.map((c) => c.ownerUserId),
+          ...(connRes.items ?? []).map((c) => c.ownerUserId),
           ...meRes.settings.alertAdminUserIds,
         ]),
       ).filter((id) => id > 0)
@@ -113,6 +222,7 @@ export function WebhookHubApp() {
           apiRequest<{ users: Record<number, UserLite> }>('/users/resolve', {
             method: 'POST',
             json: { userIds: uids },
+            token,
           })
             .then((r) => r.users ?? {})
             .catch(() => ({}) as Record<number, UserLite>),
@@ -136,25 +246,20 @@ export function WebhookHubApp() {
           }
         })
       }
-
-      await fetchDeliveries()
-      hasLoadedRef.current = true
     } catch (e) {
       await showToast('error', (e as Error).message)
     } finally {
       setInitialLoading(false)
     }
-  }, [fetchDeliveries])
+  }, [buildDeliveriesPath])
 
-  // Wait for host handshake before first authenticated fetch
+  // Start initial authenticated fetch immediately on mount (runs in parallel with host theme/layout init)
   useEffect(() => {
-    if (hostStatus === 'loading') return
     void refreshAll()
-  }, [hostStatus, refreshAll])
+  }, [refreshAll])
 
   // Deep-link support: ?tab=logs&deliveryId=dlv_xxx（消费后立即清理 tab/deliveryId，保留 theme/lang）
   useEffect(() => {
-    if (hostStatus === 'loading') return
     const url = new URL(window.location.href)
     const tab = url.searchParams.get('tab')
     const deliveryId = url.searchParams.get('deliveryId')
@@ -175,7 +280,7 @@ export function WebhookHubApp() {
     const nextSearch = url.searchParams.toString()
     const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`
     window.history.replaceState(null, '', nextUrl)
-  }, [hostStatus])
+  }, [])
 
   async function handleToggleConnector(c: ConnectorDto, nextEnabled: boolean) {
     try {
@@ -195,9 +300,10 @@ export function WebhookHubApp() {
     status?: string
     query?: string
   }) {
-    const cid = next.connectorId ?? logConnectorId
-    const st = next.status ?? logStatus
-    const q = next.query ?? logQuery
+    const cid = next.connectorId ?? logFiltersRef.current.connectorId
+    const st = next.status ?? logFiltersRef.current.status
+    const q = next.query ?? logFiltersRef.current.query
+    logFiltersRef.current = { connectorId: cid, status: st, query: q }
     if (next.connectorId !== undefined) setLogConnectorId(next.connectorId)
     if (next.status !== undefined) setLogStatus(next.status)
     if (next.query !== undefined) setLogQuery(next.query)
@@ -321,104 +427,128 @@ export function WebhookHubApp() {
         )}
 
         {activeTab === 'connectors' && (
-          <ConnectorsTab
-            connectors={connectors}
-            userMap={userMap}
-            isAdmin={isAdmin}
-            loading={initialLoading && connectors.length === 0}
-            onCreateNew={(preset) => {
-              setEditingConnectorId(null)
-              setPresetProvider(preset)
-              setConnectorDrawerOpen(true)
-            }}
-            onOpenConnector={(c) => {
-              setEditingConnectorId(c.id)
-              setPresetProvider(undefined)
-              setConnectorDrawerOpen(true)
-            }}
-            onOpenSimulator={(c) => setSimulatorConnector(c)}
-            onToggleConnector={handleToggleConnector}
-          />
+          <Suspense fallback={<TabChunkFallback />}>
+            <ConnectorsTab
+              connectors={connectors}
+              userMap={userMap}
+              isAdmin={isAdmin}
+              loading={initialLoading && connectors.length === 0}
+              onCreateNew={(preset) => {
+                setEditingConnectorId(null)
+                setPresetProvider(preset)
+                setConnectorDrawerOpen(true)
+              }}
+              onOpenConnector={(c) => {
+                setEditingConnectorId(c.id)
+                setPresetProvider(undefined)
+                setConnectorDrawerOpen(true)
+              }}
+              onOpenSimulator={(c) => setSimulatorConnector(c)}
+              onToggleConnector={handleToggleConnector}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'logs' && (
-          <DeliveriesTab
-            deliveries={deliveries}
-            total={deliveriesTotal}
-            connectors={connectors}
-            isAdmin={isAdmin}
-            loading={initialLoading && deliveries.length === 0}
-            connectorId={logConnectorId}
-            status={logStatus}
-            query={logQuery}
-            onFilterChange={handleFilterChange}
-            onSelectDelivery={(d) => setSelectedDelivery(d)}
-            onRefresh={() => void fetchDeliveries()}
-          />
+          <Suspense fallback={<TabChunkFallback />}>
+            <DeliveriesTab
+              deliveries={deliveries}
+              total={deliveriesTotal}
+              connectors={connectors}
+              isAdmin={isAdmin}
+              loading={initialLoading && deliveries.length === 0}
+              connectorId={logConnectorId}
+              status={logStatus}
+              query={logQuery}
+              onFilterChange={handleFilterChange}
+              onSelectDelivery={(d) => setSelectedDelivery(d)}
+              onRefresh={() => void fetchDeliveries()}
+            />
+          </Suspense>
         )}
       </main>
 
-      {/* 连接器配置/新建抽屉 */}
-      <ConnectorDrawer
-        open={connectorDrawerOpen}
-        onClose={() => setConnectorDrawerOpen(false)}
-        connectorId={editingConnectorId}
-        presetProvider={presetProvider}
-        isAdmin={isAdmin}
-        onSaved={() => void refreshAll()}
-        onDeleted={() => void refreshAll()}
-        onOpenRuleEditor={(c, rule) =>
-          setRuleEditorState({ open: true, connector: c, rule })
-        }
-        onOpenSimulator={(c) => setSimulatorConnector(c)}
-      />
+      {/* 连接器配置/新建抽屉（按需懒加载，首次打开后常驻以保留退场动画） */}
+      {(connectorDrawerOpen || everOpened.connector) && (
+        <Suspense fallback={null}>
+          <ConnectorDrawer
+            open={connectorDrawerOpen}
+            onClose={() => setConnectorDrawerOpen(false)}
+            connectorId={editingConnectorId}
+            presetProvider={presetProvider}
+            isAdmin={isAdmin}
+            onSaved={() => void refreshAll()}
+            onDeleted={() => void refreshAll()}
+            onOpenRuleEditor={(c, rule) =>
+              setRuleEditorState({ open: true, connector: c, rule })
+            }
+            onOpenSimulator={(c) => setSimulatorConnector(c)}
+          />
+        </Suspense>
+      )}
 
       {/* 路由规则编辑抽屉（叠加在连接器抽屉之上） */}
-      <RuleEditorDrawer
-        open={ruleEditorState.open}
-        onClose={() =>
-          setRuleEditorState((prev) => ({ ...prev, open: false }))
-        }
-        connector={ruleEditorState.connector}
-        rule={ruleEditorState.rule}
-        userMap={userMap}
-        onSaved={() => {
-          void refreshAll()
-          if (editingConnectorId) {
-            const id = editingConnectorId
-            setEditingConnectorId(null)
-            setTimeout(() => setEditingConnectorId(id), 0)
-          }
-        }}
-      />
+      {(ruleEditorState.open || everOpened.rule) && (
+        <Suspense fallback={null}>
+          <RuleEditorDrawer
+            open={ruleEditorState.open}
+            onClose={() =>
+              setRuleEditorState((prev) => ({ ...prev, open: false }))
+            }
+            connector={ruleEditorState.connector}
+            rule={ruleEditorState.rule}
+            userMap={userMap}
+            onSaved={() => {
+              void refreshAll()
+              if (editingConnectorId) {
+                const id = editingConnectorId
+                setEditingConnectorId(null)
+                setTimeout(() => setEditingConnectorId(id), 0)
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* 签名测试模拟器弹窗 */}
-      <SimulatorModal
-        open={Boolean(simulatorConnector)}
-        onClose={() => setSimulatorConnector(null)}
-        connector={simulatorConnector}
-        onSimulated={() => void refreshAll()}
-      />
+      {(Boolean(simulatorConnector) || everOpened.simulator) && (
+        <Suspense fallback={null}>
+          <SimulatorModal
+            open={Boolean(simulatorConnector)}
+            onClose={() => setSimulatorConnector(null)}
+            connector={simulatorConnector}
+            onSimulated={() => void refreshAll()}
+          />
+        </Suspense>
+      )}
 
       {/* 投递日志详情抽屉 */}
-      <DeliveryDetailDrawer
-        delivery={selectedDelivery}
-        isAdmin={isAdmin}
-        onClose={() => setSelectedDelivery(null)}
-        onReplayed={(next) => {
-          setSelectedDelivery(next)
-          void refreshAll()
-        }}
-      />
+      {(Boolean(selectedDelivery) || everOpened.delivery) && (
+        <Suspense fallback={null}>
+          <DeliveryDetailDrawer
+            delivery={selectedDelivery}
+            isAdmin={isAdmin}
+            onClose={() => setSelectedDelivery(null)}
+            onReplayed={(next) => {
+              setSelectedDelivery(next)
+              void refreshAll()
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* 管理员告警与机器人设置抽屉 */}
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        userMap={userMap}
-        onSaved={(next) => setSettings(next)}
-      />
+      {(settingsOpen || everOpened.settings) && (
+        <Suspense fallback={null}>
+          <SettingsDrawer
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            settings={settings}
+            userMap={userMap}
+            onSaved={(next) => setSettings(next)}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

@@ -2,8 +2,8 @@
 
 ## Layout & BasePath
 - AppID: `webhook-hub`
-- Image: `dootask/webhook-hub:0.4.0` (keep `0.1.0/`, `0.2.0/`, `0.3.0/`, `0.3.1/` immutable; release new versions under `0.4.0/`+)
-- BasePath: `/apps/webhook-hub/` (aligned across `src/frontend/vite.config.ts`, `src/backend/types.mbt`, `0.4.0/nginx.conf`, `0.4.0/config.yml`, `0.4.0/openapi.yaml`)
+- Image: `dootask/webhook-hub:0.4.1` (keep `0.1.0/`, `0.2.0/`, `0.3.0/`, `0.3.1/`, `0.4.0/` immutable; release new versions under `0.4.1/`+)
+- BasePath: `/apps/webhook-hub/` (aligned across `src/frontend/vite.config.ts`, `src/backend/types.mbt`, `0.4.1/nginx.conf`, `0.4.1/config.yml`, `0.4.1/openapi.yaml`)
 - Runtime: Single-process **MoonBit 1.0 Native** binary (`/app/server`) serving `/api/*`, `/hooks/*`, `/api/in/*`, and the **React 19 + Vite 7 + Tailwind v4 SPA** (`/app/public`) on port `3000`, with SQLite WAL at `/app/data/webhook-hub.db` (100% schema-compatible with `0.1.0`–`0.3.1` for in-place upgrades).
 - Distroless runtime (`gcr.io/distroless/cc-debian12`) bundles `libssl.so.3` & `libcrypto.so.3` so `moonbitlang/async/http` outbound HTTPS webhooks verify TLS certificates against `/etc/ssl/certs/ca-certificates.crt`.
 

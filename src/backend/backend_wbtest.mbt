@@ -16,7 +16,7 @@ fn make_test_config(
     admin_user_ids: [1],
     skip_seed,
     dev_bypass_auth: false,
-    version: "0.4.0",
+    version: "0.4.1",
   }
 }
 
@@ -981,7 +981,7 @@ async test "HTTP router enforces 401 auth redline, public /api/health & /hooks/:
     let h_json = @json.parse(@utf8.decode(h_body.binary()))
     guard h_json is Object(hm) else { fail("health not obj") }
     assert_eq(json_str(hm, "status", ""), "ok")
-    assert_eq(json_str(hm, "version", ""), "0.4.0")
+    assert_eq(json_str(hm, "version", ""), "0.4.1")
 
     // 2. All management /api/* without Bearer token -> HTTP 401
     let protected_paths = [

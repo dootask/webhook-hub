@@ -757,3 +757,10 @@ export function buildCurlExample(params: {
 
   return `curl -X POST "${params.url}" \\\n  ${headers.join(' \\\n  ')} \\\n  -d '${body.slice(0, 260)}${body.length > 260 ? '...' : ''}'`
 }
+
+export function buildInboundUrl(slug: string): string {
+  if (typeof window === 'undefined') {
+    return `/apps/webhook-hub/hooks/${slug}`
+  }
+  return `${window.location.origin}/apps/webhook-hub/hooks/${slug}`
+}

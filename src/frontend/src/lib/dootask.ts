@@ -5,7 +5,6 @@ import {
   useEffect,
   useState,
 } from 'react'
-import { toast as sonnerToast } from 'sonner'
 import type * as DooTaskTools from '@dootask/tools'
 import {
   connectBackLayers,
@@ -64,6 +63,11 @@ export function applyDocumentTheme(theme: string): ThemeMode {
     root.classList.toggle('dark', resolved === 'dark')
     root.classList.toggle('light', resolved === 'light')
     root.style.colorScheme = resolved
+    if (root.classList.contains('wh-embed')) {
+      root.style.backgroundColor = 'transparent'
+    } else {
+      root.style.backgroundColor = resolved === 'dark' ? '#0F0F11' : '#F2F3F5'
+    }
   }
   return resolved
 }
@@ -188,13 +192,23 @@ export function useDooTask(): DooTaskContextValue {
   return useContext(DooTaskContext)
 }
 
+let inFlightTokenPromise: Promise<string | null> | null = null
+
 export async function getAppTokenSafe(): Promise<string | null> {
-  const tools = await getHostedTools()
-  if (!tools) return null
+  if (inFlightTokenPromise) return inFlightTokenPromise
+  inFlightTokenPromise = (async () => {
+    const tools = await getHostedTools()
+    if (!tools) return null
+    try {
+      return await tools.getAppToken()
+    } catch {
+      return null
+    }
+  })()
   try {
-    return await tools.getAppToken()
-  } catch {
-    return null
+    return await inFlightTokenPromise
+  } finally {
+    inFlightTokenPromise = null
   }
 }
 
@@ -211,6 +225,7 @@ export async function showToast(
       // fallback
     }
   }
+  const { toast: sonnerToast } = await import('sonner')
   sonnerToast[kind](text)
 }
 

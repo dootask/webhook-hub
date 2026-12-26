@@ -1,9 +1,20 @@
 import { useI18n } from '#/lib/i18n'
-import { PROVIDER_TEMPLATES } from '#/lib/providers'
 import type { DeliveryStatus, ProviderType } from '#/lib/types'
 
+const PROVIDER_SHORT_NAMES: Record<ProviderType, string> = {
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  gitea: 'Gitea',
+  sentry: 'Sentry',
+  prometheus: 'Prometheus',
+  jenkins: 'Jenkins',
+  yunxiao: '云效/Coding',
+  aliyun_cms: '阿里云监控',
+  tencent_monitor: '腾讯云监控',
+  generic: 'JSON',
+}
+
 export function ProviderBadge({ provider }: { provider: ProviderType }) {
-  const tpl = PROVIDER_TEMPLATES[provider]
   const toneMap: Record<ProviderType, string> = {
     github: 'bg-fill text-foreground',
     gitlab: 'bg-warning-soft text-warning-text',
@@ -20,7 +31,7 @@ export function ProviderBadge({ provider }: { provider: ProviderType }) {
     <span
       className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium ${toneMap[provider]}`}
     >
-      {tpl?.shortName ?? provider}
+      {PROVIDER_SHORT_NAMES[provider] ?? provider}
     </span>
   )
 }

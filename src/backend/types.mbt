@@ -1,6 +1,6 @@
 ///|
 /// Core domain types, constants, and JSON helpers for DooTask Webhook & DevOps Hub.
-pub const APP_VERSION : String = "0.4.0"
+pub const APP_VERSION : String = "0.4.1"
 
 ///|
 pub const APP_PREFIX : String = "/apps/webhook-hub"

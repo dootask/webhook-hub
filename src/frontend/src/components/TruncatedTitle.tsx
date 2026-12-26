@@ -1,5 +1,10 @@
-import { Popover as RadixPopover } from 'radix-ui'
-import { overlayCollisionPadding } from '#/lib/host-layout'
+import { Suspense, lazy, useState } from 'react'
+
+const TruncatedTitlePopover = lazy(() =>
+  import('#/components/TruncatedTitlePopover').then((m) => ({
+    default: m.TruncatedTitlePopover,
+  })),
+)
 
 export function TruncatedTitle({
   text,
@@ -8,9 +13,27 @@ export function TruncatedTitle({
   text: string
   className?: string
 }) {
+  const [activated, setActivated] = useState(false)
+
+  if (!activated) {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          setActivated(true)
+        }}
+        title={text}
+        className={`block max-w-full truncate text-left ${className}`}
+      >
+        {text}
+      </button>
+    )
+  }
+
   return (
-    <RadixPopover.Root>
-      <RadixPopover.Trigger asChild>
+    <Suspense
+      fallback={
         <button
           type="button"
           onClick={(e) => e.stopPropagation()}
@@ -19,17 +42,9 @@ export function TruncatedTitle({
         >
           {text}
         </button>
-      </RadixPopover.Trigger>
-      <RadixPopover.Portal>
-        <RadixPopover.Content
-          sideOffset={6}
-          collisionPadding={overlayCollisionPadding()}
-          className="z-50 max-w-xs break-words rounded-xl bg-overlay px-3 py-2 text-xs leading-relaxed text-foreground"
-          style={{ boxShadow: 'var(--overlay-shadow)' }}
-        >
-          {text}
-        </RadixPopover.Content>
-      </RadixPopover.Portal>
-    </RadixPopover.Root>
+      }
+    >
+      <TruncatedTitlePopover text={text} className={className} defaultOpen />
+    </Suspense>
   )
 }

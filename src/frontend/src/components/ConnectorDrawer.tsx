@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react'
-import { buildInboundUrl } from '#/components/ConnectorsTab'
 import { ProviderBadge } from '#/components/StatusBadge'
 import { AppDrawer } from '#/components/ui/AppDrawer'
 import { AppSelect } from '#/components/ui/AppSelect'
@@ -20,6 +19,7 @@ import {
   PROVIDER_LIST,
   PROVIDER_TEMPLATES,
   buildCurlExample,
+  buildInboundUrl,
 } from '#/lib/providers'
 import type {
   ConnectorDto,

@@ -14,21 +14,23 @@ export class ApiError extends Error {
 
 export async function apiRequest<T = unknown>(
   path: string,
-  init?: RequestInit & { json?: unknown },
+  init?: RequestInit & { json?: unknown; token?: string | null },
 ): Promise<T> {
-  const token = await getAppTokenSafe()
-  const headers = new Headers(init?.headers)
+  const { json, token: explicitToken, ...fetchInit } = init ?? {}
+  const token =
+    init && 'token' in init ? (explicitToken ?? null) : await getAppTokenSafe()
+  const headers = new Headers(fetchInit.headers)
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
-  let body = init?.body
-  if (init?.json !== undefined) {
+  let body = fetchInit.body
+  if (json !== undefined) {
     headers.set('Content-Type', 'application/json')
-    body = JSON.stringify(init.json)
+    body = JSON.stringify(json)
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
+    ...fetchInit,
     headers,
     body,
   })

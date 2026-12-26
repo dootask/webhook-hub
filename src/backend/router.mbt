@@ -471,11 +471,12 @@ pub async fn AppState::handle_request(
     send_err_code(conn, 405, "METHOD_NOT_ALLOWED", "Method not allowed")
     return
   }
-  @plugin_kit.serve_static(
+  @plugin_kit.serve_static_with_headers(
     self.config.static_dir,
     APP_PREFIX,
     raw_pathname,
     req.meth == @http.Head,
+    req.headers,
     conn,
   )
 }

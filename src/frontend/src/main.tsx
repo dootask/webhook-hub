@@ -1,24 +1,30 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Toaster } from 'sonner'
 import { WebhookHubApp } from '#/App'
 import { DooTaskProvider, useDooTask } from '#/lib/dootask'
 import { LocaleProvider } from '#/lib/i18n'
 import '#/styles.css'
 
+const LazyToaster = lazy(() =>
+  import('sonner').then((m) => ({ default: m.Toaster })),
+)
+
 function AppToaster() {
-  const { theme } = useDooTask()
+  const { status, theme } = useDooTask()
+  if (status !== 'standalone') return null
   return (
-    <Toaster
-      position="bottom-center"
-      theme={theme}
-      richColors
-      toastOptions={{
-        style: {
-          marginBottom: 'var(--safe-bottom)',
-        },
-      }}
-    />
+    <Suspense fallback={null}>
+      <LazyToaster
+        position="bottom-center"
+        theme={theme}
+        richColors
+        toastOptions={{
+          style: {
+            marginBottom: 'var(--safe-bottom)',
+          },
+        }}
+      />
+    </Suspense>
   )
 }
 
