@@ -1,6 +1,6 @@
 # Integration & Automation Hub
 
-Bring code events, build pipelines, monitoring alerts, and third-party notifications into DooTask chats with smart noise reduction.
+Code updates, build failures, and cloud alerts should not flood your team chats into silence. Bring notifications from across your tools into one clean intake, collapse repeating alert storms, hold non-urgent pings during quiet hours, and send only what matters to DooTask chats or tasks.
 
 <!-- github-only-start -->
 <picture>
@@ -11,23 +11,23 @@ Bring code events, build pipelines, monitoring alerts, and third-party notificat
 
 ## Key Features
 
-- **10 Ready-Made Connectors**: Preconfigured for GitHub, GitLab, Gitea, Jenkins, Yunxiao, Sentry, Prometheus, Alibaba/Tencent Cloud, and generic sources.
-- **Alert Dedup & Quiet Hours**: Collapse repeated alerts automatically and schedule quiet windows to prevent notification fatigue.
-- **Live Card Preview & Testing**: Preview chat notification formatting in real time and fire test events with one click.
-- **Flexible Forwarding & Replay**: Route events to multiple chats or destinations and replay past deliveries anytime.
-- **Verified Delivery Logs**: Protect endpoints with secret verification and inspect complete delivery histories.
+- **10 Ready-Made Platform Connectors**: Prebuilt templates for GitHub, GitLab, Gitea, Jenkins, Yunxiao, Sentry, Prometheus, Alibaba Cloud, Tencent Cloud, and generic sources—complete with signature secret verification so forged requests are rejected at the door.
+- **Alert Storm Deduplication**: Repeated triggers of the same alert within your chosen window collapse automatically instead of firing dozens of identical chat messages. When the window resets, the next delivery carries a clean summary of how many duplicates were suppressed.
+- **Quiet Hours with Critical Override**: Schedule overnight windows (such as 23:00–08:00) or daytime maintenance windows to hold low-priority chatter, while letting critical and error alerts break through immediately so real outages are never missed.
+- **Route to Chats, Tasks, or External Targets**: Match by event type or field conditions to post formatted bot cards (the bot joins target chats automatically when you save a rule), open DooTask follow-up tasks, or forward to external receivers with automatic retries on hiccups.
+- **Live Card Preview, Test Simulator & One-Click Replay**: Preview exactly how chat cards will look as you edit a rule, fire a test event before going live, inspect every received/merged/silenced delivery in the log, replay any past event past quiet hours for troubleshooting, or convert a log entry into a DooTask task.
 
 ## Ideal For
 
-- Engineering: push commits, merge requests, and build statuses into project chats
-- Operations: aggregate and deduplicate server or cloud monitoring alerts
-- Operations & Growth: forward external system events directly into team channels
+- Engineering Teams: route commits, merge requests, and build statuses cleanly into each project's chat
+- Ops & On-Call: aggregate server, cloud, and error-tracking alerts without alert fatigue or 3 a.m. noise
+- Operations & Growth: pull external form, store, or business system events into team channels and create follow-up tasks automatically
 
 ## Quick Start
 
-1. Click New Integration, choose a platform template, and select a target DooTask chat.
-2. Copy the generated endpoint URL and secret into your external service.
-3. Send a test event to preview the chat card and monitor deliveries in the log tab.
+1. Open **Integration & Automation Hub** from DooTask's left **Apps** menu, click **New Connector**, and pick a platform template.
+2. Copy the generated inbound address and signing secret into your external service's notification settings.
+3. Add a routing rule to choose your target DooTask chat, dedup window, and quiet hours, then click **Test Simulator** to verify the live chat card.
 
 <!-- github-only-start -->
 ---

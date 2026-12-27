@@ -2,8 +2,8 @@ name:
   en: Webhook & DevOps Hub
   zh: 集成与自动化中心
 description:
-  en: Centralized notification hub with built-in connectors, alert dedup, quiet hours, and DooTask bot delivery.
-  zh: 研发运维消息聚合中心，内置主流模板，支持告警降噪、静默时段及群推送。
+  en: Funnel GitLab, build, and monitoring alerts into DooTask—merge repeat floods and silence overnight noise.
+  zh: 把代码、构建与监控告警聚到一处，重复刷屏自动合并，静默时段半夜不炸群。
 author: kuaifan
 website: https://www.dootask.com/
 github: https://github.com/dootask/webhook-hub
