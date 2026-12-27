@@ -3,7 +3,10 @@
 Bring code events, build pipelines, monitoring alerts, and third-party notifications into DooTask chats with smart noise reduction.
 
 <!-- github-only-start -->
-![Integration & Automation Hub Preview](docs/preview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview_dark.png">
+  <img alt="Integration & Automation Hub Preview" src="docs/preview.png">
+</picture>
 <!-- github-only-end -->
 
 ## Key Features

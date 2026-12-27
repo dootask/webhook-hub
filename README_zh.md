@@ -3,7 +3,10 @@
 把代码托管、持续集成、监控告警与业务系统的事件消息统一接入 DooTask 群聊，智能降噪过滤，重要通知不错过。
 
 <!-- github-only-start -->
-![集成与自动化中心界面预览](docs/preview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview_dark.png">
+  <img alt="集成与自动化中心界面预览" src="docs/preview.png">
+</picture>
 <!-- github-only-end -->
 
 ## 核心功能
