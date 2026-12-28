@@ -29,17 +29,17 @@ pub fn get_provider_samples(provider : String) -> Array[ProviderSampleDef] {
         make_sample(
           "github-pr-merged",
           Some(("X-GitHub-Event", "pull_request")),
-          "{\"action\":\"closed\",\"number\":418,\"pull_request\":{\"title\":\"feat(auth): support OIDC SSO login flow\",\"merged\":true,\"state\":\"closed\",\"html_url\":\"https://github.com/dootask/core/pull/418\",\"body\":\"新增 OIDC 单点登录支持，补齐回调校验与单元测试。\",\"base\":{\"ref\":\"main\"},\"head\":{\"ref\":\"feat/oidc-sso\"},\"user\":{\"login\":\"kuaifan\"}},\"repository\":{\"full_name\":\"dootask/core\",\"html_url\":\"https://github.com/dootask/core\"},\"sender\":{\"login\":\"kuaifan\"}}",
+          "{\"action\":\"closed\",\"number\":418,\"pull_request\":{\"title\":\"feat(auth): support OIDC SSO login flow\",\"merged\":true,\"state\":\"closed\",\"html_url\":\"https://github.com/acme/core/pull/418\",\"body\":\"新增 OIDC 单点登录支持，补齐回调校验与单元测试。\",\"base\":{\"ref\":\"main\"},\"head\":{\"ref\":\"feat/oidc-sso\"},\"user\":{\"login\":\"kuaifan\"}},\"repository\":{\"full_name\":\"acme/core\",\"html_url\":\"https://github.com/acme/core\"},\"sender\":{\"login\":\"kuaifan\"}}",
         ),
         make_sample(
           "github-push-main",
           Some(("X-GitHub-Event", "push")),
-          "{\"ref\":\"refs/heads/main\",\"compare\":\"https://github.com/dootask/core/compare/a1b2c3d...e4f5g6h\",\"pusher\":{\"name\":\"chenyu\"},\"repository\":{\"full_name\":\"dootask/core\",\"html_url\":\"https://github.com/dootask/core\"},\"head_commit\":{\"id\":\"e4f5g6h7i8\",\"message\":\"fix(webhook): optimize retry backoff interval\",\"url\":\"https://github.com/dootask/core/commit/e4f5g6h7i8\"},\"commits\":[{\"id\":\"e4f5g6h7i8\",\"message\":\"fix(webhook): optimize retry backoff interval\"},{\"id\":\"d3c2b1a0f9\",\"message\":\"chore: update lockfile\"}]}",
+          "{\"ref\":\"refs/heads/main\",\"compare\":\"https://github.com/acme/core/compare/a1b2c3d...e4f5g6h\",\"pusher\":{\"name\":\"chenyu\"},\"repository\":{\"full_name\":\"acme/core\",\"html_url\":\"https://github.com/acme/core\"},\"head_commit\":{\"id\":\"e4f5g6h7i8\",\"message\":\"fix(webhook): optimize retry backoff interval\",\"url\":\"https://github.com/acme/core/commit/e4f5g6h7i8\"},\"commits\":[{\"id\":\"e4f5g6h7i8\",\"message\":\"fix(webhook): optimize retry backoff interval\"},{\"id\":\"d3c2b1a0f9\",\"message\":\"chore: update lockfile\"}]}",
         ),
         make_sample(
           "github-workflow-failed",
           Some(("X-GitHub-Event", "workflow_run")),
-          "{\"action\":\"completed\",\"workflow_run\":{\"name\":\"Build & Release Docker Image\",\"conclusion\":\"failure\",\"status\":\"completed\",\"head_branch\":\"main\",\"html_url\":\"https://github.com/dootask/core/actions/runs/9823411\",\"actor\":{\"login\":\"ci-bot\"}},\"repository\":{\"full_name\":\"dootask/core\"},\"sender\":{\"login\":\"ci-bot\"}}",
+          "{\"action\":\"completed\",\"workflow_run\":{\"name\":\"Build & Release Docker Image\",\"conclusion\":\"failure\",\"status\":\"completed\",\"head_branch\":\"main\",\"html_url\":\"https://github.com/acme/core/actions/runs/9823411\",\"actor\":{\"login\":\"ci-bot\"}},\"repository\":{\"full_name\":\"acme/core\"},\"sender\":{\"login\":\"ci-bot\"}}",
         ),
       ]
     "gitlab" =>
@@ -76,12 +76,12 @@ pub fn get_provider_samples(provider : String) -> Array[ProviderSampleDef] {
         make_sample(
           "prom-cpu-firing",
           None,
-          "{\"version\":\"4\",\"status\":\"firing\",\"receiver\":\"dootask-ops\",\"externalURL\":\"https://alertmanager.example.com/#/alerts\",\"groupLabels\":{\"alertname\":\"HighNodeCPU\",\"cluster\":\"prod-cn-east\"},\"commonLabels\":{\"severity\":\"critical\",\"service\":\"k8s-node\"},\"commonAnnotations\":{\"summary\":\"生产集群 2 台节点 CPU 使用率持续 5 分钟超过 92%\"},\"alerts\":[{\"status\":\"firing\",\"labels\":{\"alertname\":\"HighNodeCPU\",\"instance\":\"10.0.12.21:9100\",\"severity\":\"critical\"},\"annotations\":{\"summary\":\"节点 10.0.12.21 CPU 使用率达到 95.4%\"}},{\"status\":\"firing\",\"labels\":{\"alertname\":\"HighNodeCPU\",\"instance\":\"10.0.12.22:9100\",\"severity\":\"critical\"},\"annotations\":{\"summary\":\"节点 10.0.12.22 CPU 使用率达到 93.1%\"}}]}",
+          "{\"version\":\"4\",\"status\":\"firing\",\"receiver\":\"platform-ops\",\"externalURL\":\"https://alertmanager.example.com/#/alerts\",\"groupLabels\":{\"alertname\":\"HighNodeCPU\",\"cluster\":\"prod-cn-east\"},\"commonLabels\":{\"severity\":\"critical\",\"service\":\"k8s-node\"},\"commonAnnotations\":{\"summary\":\"生产集群 2 台节点 CPU 使用率持续 5 分钟超过 92%\"},\"alerts\":[{\"status\":\"firing\",\"labels\":{\"alertname\":\"HighNodeCPU\",\"instance\":\"10.0.12.21:9100\",\"severity\":\"critical\"},\"annotations\":{\"summary\":\"节点 10.0.12.21 CPU 使用率达到 95.4%\"}},{\"status\":\"firing\",\"labels\":{\"alertname\":\"HighNodeCPU\",\"instance\":\"10.0.12.22:9100\",\"severity\":\"critical\"},\"annotations\":{\"summary\":\"节点 10.0.12.22 CPU 使用率达到 93.1%\"}}]}",
         ),
         make_sample(
           "prom-resolved",
           None,
-          "{\"version\":\"4\",\"status\":\"resolved\",\"receiver\":\"dootask-ops\",\"externalURL\":\"https://alertmanager.example.com/#/alerts\",\"groupLabels\":{\"alertname\":\"HighNodeCPU\",\"cluster\":\"prod-cn-east\"},\"commonLabels\":{\"severity\":\"critical\",\"service\":\"k8s-node\"},\"commonAnnotations\":{\"summary\":\"生产集群节点 CPU 使用率已恢复至正常水位\"},\"alerts\":[{\"status\":\"resolved\",\"labels\":{\"alertname\":\"HighNodeCPU\",\"instance\":\"10.0.12.21:9100\",\"severity\":\"critical\"},\"annotations\":{\"summary\":\"节点 10.0.12.21 CPU 已降至 38.2%\"}}]}",
+          "{\"version\":\"4\",\"status\":\"resolved\",\"receiver\":\"platform-ops\",\"externalURL\":\"https://alertmanager.example.com/#/alerts\",\"groupLabels\":{\"alertname\":\"HighNodeCPU\",\"cluster\":\"prod-cn-east\"},\"commonLabels\":{\"severity\":\"critical\",\"service\":\"k8s-node\"},\"commonAnnotations\":{\"summary\":\"生产集群节点 CPU 使用率已恢复至正常水位\"},\"alerts\":[{\"status\":\"resolved\",\"labels\":{\"alertname\":\"HighNodeCPU\",\"instance\":\"10.0.12.21:9100\",\"severity\":\"critical\"},\"annotations\":{\"summary\":\"节点 10.0.12.21 CPU 已降至 38.2%\"}}]}",
         ),
       ]
     "jenkins" =>
@@ -89,12 +89,12 @@ pub fn get_provider_samples(provider : String) -> Array[ProviderSampleDef] {
         make_sample(
           "jenkins-build-failure",
           None,
-          "{\"name\":\"dootask-backend-prod\",\"url\":\"job/dootask-backend-prod/\",\"build\":{\"full_url\":\"https://jenkins.example.com/job/dootask-backend-prod/128/\",\"number\":128,\"phase\":\"FINALIZED\",\"status\":\"FAILURE\",\"scm\":{\"branch\":\"origin/main\",\"commit\":\"8f3a91c2\"},\"notes\":\"Unit test suite failed in PaymentServiceTest (2 failed)\"}}",
+          "{\"name\":\"acme-backend-prod\",\"url\":\"job/acme-backend-prod/\",\"build\":{\"full_url\":\"https://jenkins.example.com/job/acme-backend-prod/128/\",\"number\":128,\"phase\":\"FINALIZED\",\"status\":\"FAILURE\",\"scm\":{\"branch\":\"origin/main\",\"commit\":\"8f3a91c2\"},\"notes\":\"Unit test suite failed in PaymentServiceTest (2 failed)\"}}",
         ),
         make_sample(
           "jenkins-build-success",
           None,
-          "{\"name\":\"dootask-web-release\",\"build\":{\"full_url\":\"https://jenkins.example.com/job/dootask-web-release/85/\",\"number\":85,\"phase\":\"COMPLETED\",\"status\":\"SUCCESS\",\"scm\":{\"branch\":\"release/3.2\"}}}",
+          "{\"name\":\"acme-web-release\",\"build\":{\"full_url\":\"https://jenkins.example.com/job/acme-web-release/85/\",\"number\":85,\"phase\":\"COMPLETED\",\"status\":\"SUCCESS\",\"scm\":{\"branch\":\"release/3.2\"}}}",
         ),
       ]
     "yunxiao" =>

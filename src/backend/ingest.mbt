@@ -372,7 +372,7 @@ pub async fn AppState::process_webhook_ingest(
                 action_type: "dootask_task",
                 target_label: "未指定项目",
                 ok: false,
-                message: "规则未配置目标 DooTask 项目",
+                message: "规则未配置目标项目",
                 detail: None,
                 duration_ms: (@plugin_kit.now_ms() - act_start).to_int(),
               })

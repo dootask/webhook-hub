@@ -359,7 +359,7 @@ test "parser normalizes all 10 inbound templates including form-urlencoded and c
   let gh_evt = normalize_webhook_event("github", gh_json, gh_sample.headers)
   assert_eq(gh_evt.provider, "github")
   assert_eq(gh_evt.event, "pull_request.closed")
-  assert_eq(gh_evt.repo, "dootask/core")
+  assert_eq(gh_evt.repo, "acme/core")
   assert_eq(gh_evt.branch, "main")
   assert_eq(gh_evt.status, "merged")
 
@@ -421,7 +421,7 @@ test "parser normalizes all 10 inbound templates including form-urlencoded and c
   assert_eq(jk_evt.event, "build.finalized")
   assert_eq(jk_evt.severity, "critical")
   assert_eq(jk_evt.branch, "main")
-  assert_eq(jk_evt.repo, "dootask-backend-prod")
+  assert_eq(jk_evt.repo, "acme-backend-prod")
   assert_true(jk_evt.title.contains("#128"))
 
   // 7. Aliyun Yunxiao / Coding pipeline fail

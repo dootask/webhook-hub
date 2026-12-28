@@ -337,7 +337,7 @@ export function RuleEditorDrawer({
       await showToast(
         'info',
         locale === 'zh'
-          ? '请在 DooTask 客户端内使用原生群组选择器，已切换为下拉选择'
+          ? '请在工作台应用内使用群组选择器，已切换为下拉选择'
           : 'Native group picker unavailable; switched to dropdown',
       )
       return
@@ -376,8 +376,8 @@ export function RuleEditorDrawer({
       await showToast(
         'info',
         locale === 'zh'
-          ? '请在 DooTask 客户端内选择成员'
-          : 'Select users inside DooTask',
+          ? '请在工作台应用内选择成员'
+          : 'Select users inside your workspace',
       )
       return
     }
@@ -605,7 +605,7 @@ export function RuleEditorDrawer({
   const groupOptions = [
     {
       value: '',
-      label: locale === 'zh' ? '请选择 DooTask 群组...' : 'Select group...',
+      label: locale === 'zh' ? '请选择目标群组...' : 'Select group...',
     },
     ...(selectedGroupId > 0 && !matchedGroup
       ? [{ value: String(selectedGroupId), label: displayGroupName }]

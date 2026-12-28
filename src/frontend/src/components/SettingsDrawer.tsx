@@ -91,8 +91,8 @@ export function SettingsDrawer({
       await showToast(
         'info',
         locale === 'zh'
-          ? '请在 DooTask 客户端内选择接收人'
-          : 'Select users inside DooTask',
+          ? '请在工作台应用内选择接收人'
+          : 'Select users inside your workspace',
       )
       return
     }

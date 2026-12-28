@@ -255,7 +255,7 @@ pub async fn execute_outbound_webhook(
 
   let req_headers : Map[String, String] = Map([])
   req_headers["Content-Type"] = "application/json"
-  req_headers["User-Agent"] = "DooTask-Webhook-Hub/\{APP_VERSION}"
+  req_headers["User-Agent"] = "Webhook-Hub/\{APP_VERSION}"
   for h in headers {
     let k = h.key.trim().to_owned()
     if k != "" {

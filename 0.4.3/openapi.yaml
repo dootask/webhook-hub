@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: DooTask Webhook & DevOps Hub API
+  title: Webhook & DevOps Hub API
   version: "0.4.2"
   description: Inbound webhook connectors (10 built-in templates including GitHub, GitLab, Gitea, Sentry, Prometheus, Jenkins, Yunxiao/Coding, Aliyun CMS, Tencent Monitor, Generic JSON), routing rules with alert dedup/quiet hours and SSRF-protected outbound HTTP/HTTPS webhook forwarding, signed test simulator, delivery logs, and replay APIs. Powered by a MoonBit 1.0 Native single-binary backend.
 servers:
@@ -146,7 +146,7 @@ paths:
           description: List of routing rules
     post:
       operationId: createConnectorRule
-      summary: Create a routing rule for a connector (admin only, supports dedup, quiet hours, DooTask message/task, and SSRF-validated outbound HTTP/HTTPS webhook actions)
+      summary: Create a routing rule for a connector (admin only, supports dedup, quiet hours, chat message/task, and SSRF-validated outbound HTTP/HTTPS webhook actions)
       parameters:
         - name: id
           in: path

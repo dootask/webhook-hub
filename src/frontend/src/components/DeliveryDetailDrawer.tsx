@@ -106,8 +106,8 @@ export function DeliveryDetailDrawer({
       await showToast(
         'info',
         locale === 'zh'
-          ? '请在 DooTask 客户端内使用原生转为任务功能'
-          : 'Open inside DooTask to create a native task',
+          ? '请在工作台应用内使用一键转为任务功能'
+          : 'Open inside your workspace to create a task',
       )
     }
   }
